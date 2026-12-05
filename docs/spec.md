@@ -102,6 +102,28 @@ Shifting adds an **offset** that applies from now until the end of the workout
 (including later blocks and ramps). UI shows it as "plan 170 + 20".
 The workout ends automatically after the last block.
 
+### Ramp test
+Own mode (`mode = 'ramp'`), started from Home or the top of Workouts; logic in
+`engine/rampTest.ts`, coach in `engine/coach.ts`.
+
+- Before the start the rider enters their FTP (default: the stored one) — it only sets how hard
+  the coach pushes; it is not saved.
+- Warm-up 5 min at 80 W ("Start ramp now" after 2 min), then **100 W + 20 W every minute**,
+  open-ended. Shifting works in warm-up and cool-down, not during the ramp.
+- **Failure** (armed after the first step, frozen while trainer data is stale): cadence 0 for 3 s,
+  or below 50 rpm for 5 s (the counter only resets at ≥ 60 rpm), or 3 s power below 85 % of the
+  target for 5 s (not in the first 10 s of a step or after a resume). From 2 s on a
+  "Keep pedalling" banner counts down. "I'm done" (or Space) ends it at once.
+- **Result:** FTP = 75 % of the best 60 s average during the ramp; none if fewer than 3 steps
+  were completed. Then 5 min cool-down at 50 W; the ride ends by itself. The result card offers
+  "Set FTP"; the ride stores the blocks actually ridden and the result (`result_json`).
+- **Voice coach** (setting `voiceCoach`, default on): explains the protocol and the one rule
+  (no standing) during the warm-up,
+  counts down, announces each step, pushes at 30 s left (tiers by step / rider FTP: < 75 % only
+  every second step, < 95 %, ≤ 110 %, above) and again at 15 s left from 95 %, calls out passing
+  the FTP / the last test / the best test, warns on failure, then congratulates and leads the
+  cool-down. Clips: `public/voice/<id>.ogg`, texts and generator in `tools/voice/`.
+
 ## Ride lifecycle
 
 - **Start** (button): recording begins, first target is sent.
@@ -169,15 +191,17 @@ Stored in the Electron `userData` directory.
 ```
 workouts   id, name, power_unit ('watts'|'ftp'), category, blocks_json, created_at, updated_at
 rides      id, started_at, ended_at, mode, workout_id, workout_name, ftp,
-           blocks_json (resolved snapshot: absolute watts, intervals expanded),
+           blocks_json (resolved snapshot: absolute watts, intervals expanded; ramp test: as ridden),
+           result_json (ramp test: ftp, best1minW, steps, peakW, riderFtp),
            duration_s, avg_power, max_power, avg_hr, max_hr, avg_cadence, kj
 samples    ride_id, t_s, power, target_power, cadence, hr, speed
 ride_bests ride_id, duration_s (5|60|300|1200), watts
-settings   key, value   (maxHr, ftp, device.*)
+settings   key, value   (maxHr, ftp, ftpRecords, voiceCoach, device.*)
 ```
 
 Migrations via `PRAGMA user_version` (v1 example workout, v2 units/categories/bests +
-15-workout library in % FTP). Blocks: steady, ramp, intervals (repeat × on/off); power in
+15-workout library in % FTP, v3 plan facts, v4 ramp test results — removes the old
+fixed-step 'Ramp test' library workout unless it was edited). Blocks: steady, ramp, intervals (repeat × on/off); power in
 the workout's unit. A ride resolves the plan to absolute watts with the FTP at start.
 `.zwo` import maps SteadyState/Warmup/Cooldown/Ramp/IntervalsT (FreeRide → 55 %,
 MaxEffort → 150 %). Progress screen: weekly volume, time in HR zones, best efforts,
@@ -189,8 +213,9 @@ Samples store raw values, the 3 s average is display-only.
 ## Development
 
 - **Fake devices** mode: simulated trainer (power noisy around target, cadence ~90),
-  simulated HR (slowly rising with load), shifting via keyboard. Enables UI work
-  without hardware.
+  simulated HR (slowly rising with load), shifting via keyboard, F8 stops pedaling,
+  F9 grinds at ~45 rpm (a failing ramp test). Enables UI work without hardware.
+  `?tick=100` in the URL fast-forwards rides 10× (fake mode only).
 
 ## Build order
 

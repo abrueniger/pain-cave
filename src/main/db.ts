@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { LIBRARY } from '../shared/library'
 import { achievements, gains } from '../shared/gamification'
 import { overview, planFacts, prs, rollingBests, type RideAgg } from '../shared/stats'
-import { DEFAULT_MAX_HR, type FtpRecordEntry, type NewRide, type RideStats, type RideSummary, type Sample, type SettingKey, type Workout, type WorkoutInput } from '../shared/types'
+import { DEFAULT_MAX_HR, type FtpRecordEntry, type NewRide, type RideFinishExtra, type RideStats, type RideSummary, type Sample, type SettingKey, type Workout, type WorkoutInput } from '../shared/types'
 
 type Row = Record<string, any>
 
@@ -31,7 +31,8 @@ const toRide = (r: Row): RideSummary => ({
   maxHr: r.max_hr,
   avgCadence: r.avg_cadence,
   kj: r.kj,
-  ftp: r.ftp
+  ftp: r.ftp,
+  ramp: r.result_json ? JSON.parse(r.result_json) : null
 })
 
 const toSample = (r: Row): Sample => ({
@@ -43,7 +44,14 @@ const toSample = (r: Row): Sample => ({
   speed: r.speed
 })
 
-export const SCHEMA_VERSION = 3 // bump with every migration below
+// The 'Ramp test' library workout before v4 (removed by the migration only if the user never edited it)
+const OLD_RAMP_BLOCKS = [
+  { type: 'ramp', durationS: 600, startWatts: 45, endWatts: 60 },
+  ...Array.from({ length: 16 }, (_, i) => ({ type: 'steady', durationS: 60, watts: 60 + 6 * i, label: `Step ${i + 1}` })),
+  { type: 'ramp', durationS: 300, startWatts: 55, endWatts: 40 }
+]
+
+export const SCHEMA_VERSION = 4 // bump with every migration below
 
 export function openDb(path: string) {
   const db = new DatabaseSync(path)
@@ -135,6 +143,12 @@ export function openDb(path: string) {
     for (const r of db.prepare('SELECT id FROM rides').all()) storeFacts(r.id as number)
     db.exec('PRAGMA user_version = 3')
   })
+  // v4: ramp test result per ride; the old fixed-step 'Ramp test' library workout is replaced by the ramp mode
+  if (version() === 3) tx(() => {
+    db.exec('ALTER TABLE rides ADD COLUMN result_json TEXT')
+    db.prepare(`DELETE FROM workouts WHERE name = 'Ramp test' AND category = 'Test' AND blocks_json = ?`).run(JSON.stringify(OLD_RAMP_BLOCKS))
+    db.exec('PRAGMA user_version = 4')
+  })
   // Rides that never got finish() (crash, killed app) keep their samples but have 0 stats: recompute them
   const crashed = db.prepare('SELECT id FROM rides WHERE ended_at IS NULL AND duration_s = 0').all()
   db.exec(`
@@ -211,7 +225,9 @@ export function openDb(path: string) {
           for (const s of samples) insertSample.run(rideId, s.tS, s.power, s.targetPower, s.cadence, s.hr, s.speed)
         })
       },
-      finish(rideId: number, s: RideStats) {
+      finish(rideId: number, s: RideStats, extra?: RideFinishExtra) {
+        if (extra?.blocks) db.prepare('UPDATE rides SET blocks_json = ? WHERE id = ?').run(JSON.stringify(extra.blocks), rideId)
+        if (extra?.ramp !== undefined) db.prepare('UPDATE rides SET result_json = ? WHERE id = ?').run(extra.ramp && JSON.stringify(extra.ramp), rideId)
         db.prepare(`UPDATE rides SET ended_at = ?, duration_s = ?, avg_power = ?, max_power = ?, avg_hr = ?, max_hr = ?,
           avg_cadence = ?, kj = ? WHERE id = ?`)
           .run(now(), s.durationS, s.avgPower, s.maxPower, s.avgHr, s.maxHr, s.avgCadence, s.kj, rideId)

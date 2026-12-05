@@ -5,6 +5,7 @@ import { IconAlert, IconCopy, IconEdit, IconInfo, IconPlay, IconPlus, IconTrash,
 import { ProfileThumb } from '../components/ProfileThumb'
 import type { Nav } from '../route'
 import { workoutMeta } from './builder'
+import { RAMP, rampPreview } from '../engine/rampTest'
 import './workouts.css'
 
 const CATEGORIES: WorkoutCategory[] = ['Recovery', 'Endurance', 'Tempo', 'Sweet spot', 'Threshold', 'VO2max', 'Anaerobic', 'Test']
@@ -48,7 +49,7 @@ export function WorkoutsScreen({ nav }: { nav: Nav }) {
   const n = all.length
   const groupOf = (w: Workout): Filter => w.category ?? 'mine'
   const chips = (['mine', ...CATEGORIES] as Filter[])
-    .map((f) => [f, all.filter((w) => groupOf(w) === f).length] as const)
+    .map((f) => [f, all.filter((w) => groupOf(w) === f).length + (f === 'Test' ? 1 : 0)] as const) // + the ramp test
     .filter(([, c]) => c)
   const active = chips.some(([f]) => f === filter) ? filter : 'all'
   const shown = active === 'all' ? all : all.filter((w) => groupOf(w) === active)
@@ -94,7 +95,7 @@ export function WorkoutsScreen({ nav }: { nav: Nav }) {
 
       {chips.length > 1 && (
         <div className="wo-chips" role="group" aria-label="Filter by category">
-          {[['all', n] as const, ...chips].map(([f, c]) => (
+          {[['all', n + 1] as const, ...chips].map(([f, c]) => (
             <button key={f} className="wo-chip" aria-pressed={active === f} onClick={() => setFilter(f)}>
               {f === 'all' ? 'All' : f === 'mine' ? 'My workouts' : f}<span>{c}</span>
             </button>
@@ -104,6 +105,22 @@ export function WorkoutsScreen({ nav }: { nav: Nav }) {
 
       {!!n && (
         <ul className="card wo-list">
+          {(active === 'all' || active === 'Test') && (
+            <li>
+              <ProfileThumb blocks={rampPreview()} />
+              <div className="wo-info">
+                <div className="wo-title">
+                  <span className="wo-name">Ramp test</span>
+                  <span className="badge">Test</span>
+                  <span className="badge accent">Coach</span>
+                </div>
+                <div className="wo-meta">FTP test · 5 min warm-up, then +{RAMP.stepW} W every minute until you can’t go on</div>
+              </div>
+              <div className="wo-actions">
+                <button className="primary" onClick={() => nav({ name: 'ride', mode: 'ramp' })}><IconPlay />Start</button>
+              </div>
+            </li>
+          )}
           {shown.map((w) => (
             <li key={w.id} className={confirmId === w.id ? 'confirm' : undefined}>
               <ProfileThumb blocks={w.blocks} unit={w.unit} />

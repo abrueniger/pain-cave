@@ -3,8 +3,11 @@ import '../components/ride.css'
 import { api } from '../api'
 import { devices, type DeviceKind } from '../devices'
 import { createRideController, hrZone, workoutDurationS, type ResolvedBlock, type RideController, type RideView } from '../engine'
-import { DEFAULT_MAX_HR, LIMITS, type RideSummary, type Sample } from '../../../shared/types'
-import { loadFtp } from '../ftp'
+import { DEFAULT_MAX_HR, LIMITS, type RideMode, type RideSummary, type Sample } from '../../../shared/types'
+import { createCoach, type CoachHistory } from '../engine/coach'
+import { RAMP } from '../engine/rampTest'
+import { say, setVoiceEnabled, stopVoice } from '../voice'
+import { loadFtp, validFtp } from '../ftp'
 import type { Nav } from '../route'
 import { formatDuration } from '../format'
 import { DeviceDots } from '../components/DeviceDots'
@@ -12,6 +15,7 @@ import { RideChart } from '../components/RideChart'
 import { ConfirmButton, IconCheck, RideReport } from '../components/RideReport'
 import { TopBar } from '../components/TopBar'
 import { IconAlert, IconPause, IconPlay, IconStop } from '../components/icons'
+import { RampResultCard } from '../components/RampResultCard'
 import { beep } from '../components/beep'
 
 const NONE = '—'
@@ -44,7 +48,33 @@ function Tile({ label, right, className = '', children }: { label: string; right
   )
 }
 
+function RampCentre({ view }: { view: RideView }) {
+  const r = view.ramp!
+  if (view.state === 'ready') return <><strong className="rb-title">Ramp test</strong><span className="rb-sub">Warm-up 5 min · +{RAMP.stepW} W every minute from {RAMP.startW} W</span></>
+  if (r.phase === 'warmup') {
+    return <><span className="rb-chip">Warm-up</span><span className="rb-sub">ramp starts in <b>{formatDuration(r.phaseLeftS ?? 0)}</b> at {RAMP.startW} W</span></>
+  }
+  if (r.phase === 'ramp') {
+    return (
+      <>
+        <span className="rb-chip">Step {r.stepIndex! + 1}</span>
+        <strong className="rb-title">{r.stepWatts} W</strong>
+        <span className="rb-div" />
+        <span className="rb-sub">next <b>{r.nextWatts} W</b> in {r.phaseLeftS} s</span>
+      </>
+    )
+  }
+  const res = r.result
+  return (
+    <>
+      <span className="rb-chip">Cool-down</span>
+      <span className="rb-sub">{res?.ftp != null ? <>FTP estimate <b>{res.ftp} W</b></> : 'Ramp done'}</span>
+    </>
+  )
+}
+
 function Centre({ view }: { view: RideView }) {
+  if (view.ramp) return <RampCentre view={view} />
   const planned = view.mode === 'planned'
   if (view.state === 'ready') {
     const n = view.blocks?.length ?? 0
@@ -73,13 +103,27 @@ function Centre({ view }: { view: RideView }) {
   )
 }
 
-export function RideScreen({ nav, mode, workoutId }: { nav: Nav; mode: 'free' | 'planned'; workoutId: number | null }) {
+/** Peaks of earlier ramp tests, for the coach's "further than last time" / "new record" moments. */
+async function rampHistory(): Promise<CoachHistory> {
+  const peaks = (await api.rides.list()).filter((r) => r.mode === 'ramp' && r.ramp).map((r) => r.ramp!.peakW) // newest first
+  return { lastPeakW: peaks[0] ?? null, bestPeakW: peaks.length ? Math.max(...peaks) : null }
+}
+
+/** ?tick=100 in the fake-device mode fast-forwards a ride (1 s of ride time every 100 ms) for testing. */
+const tickMs = () => {
+  const t = Number(new URLSearchParams(location.search).get('tick'))
+  return api.fakeDevices && t >= 20 ? t : undefined
+}
+
+export function RideScreen({ nav, mode, workoutId }: { nav: Nav; mode: RideMode; workoutId: number | null }) {
   const [ctrl, setCtrl] = useState<RideController | null>(null)
   const [view, setView] = useState<RideView | null>(null)
   const [maxHr, setMaxHr] = useState(DEFAULT_MAX_HR)
   const [report, setReport] = useState<{ ride: RideSummary; samples: Sample[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [confirmEnd, setConfirmEnd] = useState(false)
+  const [rampFtp, setRampFtp] = useState('')
+  const coach = useRef<ReturnType<typeof createCoach> | null>(null)
   const [, bump] = useState(0)
   const back = () => nav(mode === 'planned' ? { name: 'workouts' } : { name: 'home' })
 
@@ -94,8 +138,13 @@ export function RideScreen({ nav, mode, workoutId }: { nav: Nav; mode: 'free' | 
       const ftp = await loadFtp()
       const workout = mode === 'planned' && workoutId != null ? await api.workouts.get(workoutId) : null
       if (mode === 'planned' && !workout) throw new Error('Workout not found')
+      if (mode === 'ramp') {
+        setVoiceEnabled((await api.settings.get('voiceCoach')) !== '0')
+        coach.current = createCoach(await rampHistory())
+        setRampFtp(String(ftp))
+      }
       if (cancelled) return
-      c = createRideController({ devices, api, mode, workout, maxHr: hrMax, ftp })
+      c = createRideController({ devices, api, mode, workout, maxHr: hrMax, ftp, tickMs: tickMs() })
       setMaxHr(hrMax)
       setCtrl(c)
       setView(c.view())
@@ -105,9 +154,15 @@ export function RideScreen({ nav, mode, workoutId }: { nav: Nav; mode: 'free' | 
     return () => {
       cancelled = true
       unsub?.()
+      if (c && c.view().state !== 'finished') stopVoice() // left mid-ride; after the finish the last words may play out
       c?.dispose()
     }
   }, [mode, workoutId])
+
+  // Ramp test: the coach decides what to say on every update
+  useEffect(() => {
+    if (view?.ramp && coach.current) say(coach.current(view))
+  }, [view])
 
   const finished = view?.state === 'finished'
   const rideId = view?.rideId ?? null
@@ -120,6 +175,7 @@ export function RideScreen({ nav, mode, workoutId }: { nav: Nav; mode: 'free' | 
   useEffect(() => {
     if (!ctrl) return
     const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement) return
       const state = ctrl.view().state
       if (state === 'finished') return
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -127,7 +183,8 @@ export function RideScreen({ nav, mode, workoutId }: { nav: Nav; mode: 'free' | 
         ctrl.shift((e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 50 : 10))
       } else if (e.key === ' ') {
         e.preventDefault()
-        if (state === 'running' || state === 'autoPaused') ctrl.pause()
+        if (ctrl.view().ramp?.phase === 'ramp' && state === 'running') ctrl.rampDone()
+        else if (state === 'running' || state === 'autoPaused') ctrl.pause()
         else if (state === 'paused') ctrl.resume()
       }
     }
@@ -177,6 +234,7 @@ export function RideScreen({ nav, mode, workoutId }: { nav: Nav; mode: 'free' | 
 
   if (finished) {
     const discard = async () => {
+      stopVoice()
       await ctrl.discard()
       nav({ name: 'home' })
     }
@@ -188,7 +246,7 @@ export function RideScreen({ nav, mode, workoutId }: { nav: Nav; mode: 'free' | 
               <RideReport
                 ride={report.ride}
                 samples={report.samples}
-                eyebrow={<span className="label report-eyebrow">Ride summary</span>}
+                eyebrow={<span className="label report-eyebrow">{mode === 'ramp' ? 'Ramp test' : 'Ride summary'}</span>}
                 summary
                 actions={<>
                   <ConfirmButton label="Discard" question="Discard this ride?" confirmLabel="Discard" onConfirm={discard} />
@@ -205,8 +263,12 @@ export function RideScreen({ nav, mode, workoutId }: { nav: Nav; mode: 'free' | 
   const active = state !== 'ready'
   const pausedState = state === 'paused' || state === 'autoPaused'
   const planned = view.mode === 'planned'
+  const ramp = view.ramp
+  const inRamp = ramp?.phase === 'ramp'
   const trainerOk = devices.status('trainer').status === 'connected'
-  const start = () => ctrl.start().catch((e) => setError(String(e)))
+  const ftpInput = Number(rampFtp)
+  const ftpOk = !ramp || validFtp(rampFtp)
+  const start = () => ctrl.start(ramp ? { ftp: ftpInput } : undefined).catch((e) => setError(String(e)))
   const end = () => ctrl.end().catch((e) => setError(String(e)))
 
   // connection lost mid-ride: keep the last value, dimmed, with a note
@@ -240,8 +302,14 @@ export function RideScreen({ nav, mode, workoutId }: { nav: Nav; mode: 'free' | 
           {state === 'ready' && (
             <>
               <button className="ghost lg" onClick={back}>Back</button>
-              <button className="primary lg" disabled={!trainerOk} onClick={start}><IconPlay />Start</button>
+              <button className="primary lg" disabled={!trainerOk || !ftpOk} onClick={start}><IconPlay />Start</button>
             </>
+          )}
+          {active && !confirmEnd && ramp?.canSkipWarmup && (
+            <button className="lg" onClick={() => ctrl.skipWarmup()}>Start ramp now</button>
+          )}
+          {active && !confirmEnd && inRamp && state === 'running' && (
+            <button className="danger-solid lg" onClick={() => ctrl.rampDone()}><IconStop />I’m done</button>
           )}
           {active && confirmEnd && (
             <>
@@ -249,7 +317,7 @@ export function RideScreen({ nav, mode, workoutId }: { nav: Nav; mode: 'free' | 
               <button className="danger-solid lg" onClick={end}><IconStop />End ride</button>
             </>
           )}
-          {active && !confirmEnd && (
+          {active && !confirmEnd && !(inRamp && state === 'running') && (
             <>
               {pausedState
                 ? <button className="primary lg" onClick={() => ctrl.resume()}><IconPlay />Resume</button>
@@ -275,6 +343,18 @@ export function RideScreen({ nav, mode, workoutId }: { nav: Nav; mode: 'free' | 
           </div>
         )}
 
+        {ramp?.failInS != null && state === 'running' && (
+          <div className="paused-banner fail-banner">
+            <span className="pb-icon"><IconAlert /></span>
+            <div className="pb-text">
+              <strong>Keep pedalling!</strong>
+              <span>Cadence {num(view.cadence)} rpm · the ramp ends in {ramp.failInS} s unless you get back above {RAMP.resumeRpm} rpm</span>
+            </div>
+            <span className="fail-count num">{ramp.failInS}</span>
+          </div>
+        )}
+        {ramp?.phase === 'cooldown' && ramp.result && !pausedState && <RampResultCard result={ramp.result} live />}
+
         <div className="ride-row big">
           <Tile label="Power · 3 s" right={trainerLost && note} className={dim || (trainerLost ? ' dim' : '')}>
             <Value v={state === 'ready' ? NONE : num(power)} unit="W" />
@@ -282,7 +362,9 @@ export function RideScreen({ nav, mode, workoutId }: { nav: Nav; mode: 'free' | 
           <Tile label="Target" right={<span className="erg">ERG</span>} className={`target${dim}${next ? ' soon' : ''}`}>
             <Value v={num(view.target)} unit="W" />
             <div className="tile-bottom">
-              {planned
+              {ramp
+                ? <span className="small muted">{inRamp ? `Step ${ramp.stepIndex! + 1} · held by the trainer` : 'Shift to adjust'}</span>
+                : planned
                 ? (
                     <span className="plan-line">
                       plan {num(view.planTarget)}
@@ -291,8 +373,8 @@ export function RideScreen({ nav, mode, workoutId }: { nav: Nav; mode: 'free' | 
                   )
                 : <span className="small muted">ERG · {LIMITS.minWatts}–{LIMITS.maxWatts} W</span>}
               {next
-                ? <span className="next-up">next {clampW(startWatts(next.next!) + view.offset)} W in {next.remainingS}</span>
-                : <span className="small muted">Shift to adjust</span>}
+                ? <span className="next-up">next {inRamp ? ramp!.nextWatts : clampW(startWatts(next.next!) + view.offset)} W in {next.remainingS}</span>
+                : !ramp && <span className="small muted">Shift to adjust</span>}
             </div>
           </Tile>
         </div>
@@ -322,7 +404,22 @@ export function RideScreen({ nav, mode, workoutId }: { nav: Nav; mode: 'free' | 
               </div>
             ))}
           </div>
-          {planned
+          {ramp
+            ? (
+                <Tile label={ramp.phase === 'warmup' ? 'Ramp starts in' : ramp.phase === 'ramp' ? 'Step left' : 'Cool-down left'} right={pausedBadge}>
+                  <div className="bl-row">
+                    <Value v={state === 'ready' ? formatDuration(RAMP.warmupS) : formatDuration(ramp.phaseLeftS ?? 0)} />
+                    <span className="total-left">
+                      <span className="label">{ramp.phase === 'cooldown' ? 'Steps' : 'Steps done'}</span>
+                      <span className="num">{ramp.result?.steps ?? ramp.stepIndex ?? 0}</span>
+                    </span>
+                  </div>
+                  <div className="progress">
+                    <i style={{ width: `${(1 - (ramp.phaseLeftS ?? 0) / (ramp.phase === 'warmup' ? RAMP.warmupS : ramp.phase === 'ramp' ? RAMP.stepS : RAMP.cooldownS)) * 100}%` }} />
+                  </div>
+                </Tile>
+              )
+            : planned
             ? (
                 <Tile label="Block left" right={pausedBadge}>
                   <div className="bl-row">
@@ -354,7 +451,30 @@ export function RideScreen({ nav, mode, workoutId }: { nav: Nav; mode: 'free' | 
           {state === 'ready' && (
             <div className="start-overlay">
               <div className="start-card">
-                {trainerOk
+                {trainerOk && ramp
+                  ? (
+                      <>
+                        <h3>Ramp test</h3>
+                        <p>
+                          5 min warm-up, then {RAMP.startW} W and +{RAMP.stepW} W every minute until you can’t go on.
+                          Stay seated — no standing — around 90 rpm; the test ends when your cadence drops below {RAMP.stallRpm} rpm for {RAMP.stallS} s,
+                          or press “I’m done”. Your FTP is 75 % of your best minute.
+                        </p>
+                        <label className="ramp-ftp">
+                          <span className="label">Your current FTP</span>
+                          <span>
+                            <input
+                              type="number" min={50} max={600} step={5} value={rampFtp} aria-invalid={!ftpOk}
+                              onChange={(e) => setRampFtp(e.target.value)}
+                              onKeyDown={(e) => e.key === 'Enter' && ftpOk && start()}
+                            />
+                            <span className="unit">W</span>
+                          </span>
+                          <span className="small muted">Sets how hard the coach pushes. A guess is fine.</span>
+                        </label>
+                      </>
+                    )
+                  : trainerOk
                   ? (
                       <>
                         <h3>Ready when you are</h3>
@@ -368,7 +488,7 @@ export function RideScreen({ nav, mode, workoutId }: { nav: Nav; mode: 'free' | 
                         <p>Pedal once to wake the KICKR — it reconnects by itself. Start unlocks as soon as it’s back.</p>
                       </>
                     )}
-                <button className="primary xl start-btn" disabled={!trainerOk} onClick={start}><IconPlay />Start</button>
+                <button className="primary xl start-btn" disabled={!trainerOk || !ftpOk} onClick={start}><IconPlay />{ramp ? 'Start warm-up' : 'Start'}</button>
                 {!trainerOk && <button className="link" onClick={() => nav({ name: 'settings' })}>Open Settings</button>}
               </div>
             </div>

@@ -2,7 +2,10 @@ import { FREE_RIDE_START_WATTS, LIMITS } from '../../../shared/types'
 import type { Api, RideMode, RideStats, Sample, Workout } from '../../../shared/types'
 import type { DeviceManager, Shift, TrainerData } from '../devices/types'
 import { blockAt, planTargetAt, resolvePlan, workoutDurationS } from './plan'
-import type { HrZone, RideController, RideState, RideView } from './types'
+import {
+  RAMP, cooldownDone, createRamp, endRamp, failInS, graceAfterResume, rampBlocks, rampTarget, skipWarmup, stepIndexAt, stepWatts, tickRamp
+} from './rampTest'
+import type { HrZone, RampView, RideController, RideState, RideView } from './types'
 
 const SHIFT_W: Record<Shift, number> = { leftUp: 50, leftDown: -50, rightUp: 10, rightDown: -10 }
 const TRAINER_FRESH_MS = 3000
@@ -41,10 +44,13 @@ export function createRideController(opts: {
   workout: Workout | null // required when mode === 'planned'
   maxHr: number
   ftp: number // resolves % FTP workouts; stored with the ride
+  tickMs?: number // 1000; shorter only to fast-forward simulated rides
 }): RideController {
-  const { devices, api, mode, maxHr, ftp } = opts
+  const { devices, api, mode, maxHr } = opts
+  let ftp = opts.ftp
   const blocks = mode === 'planned' ? (opts.workout ? resolvePlan(opts.workout, ftp) : []) : null
   const totalS = blocks ? workoutDurationS(blocks) : 0
+  const ramp = mode === 'ramp' ? createRamp() : null
 
   let state: RideState = 'ready'
   let rideId: number | null = null
@@ -64,11 +70,41 @@ export function createRideController(opts: {
   let timer: ReturnType<typeof setInterval> | null = null
   const subs = new Set<(v: RideView) => void>()
 
-  const planNow = () => (blocks ? planTargetAt(blocks, elapsedS) : null)
+  const planNow = () => (ramp ? rampTarget(ramp, elapsedS) : blocks ? planTargetAt(blocks, elapsedS) : null)
   const target = () => {
+    if (ramp) return clamp(rampTarget(ramp, elapsedS) + (ramp.phase === 'ramp' ? 0 : offset)) // no shifting during the ramp
     if (!blocks) return freeTarget
     const p = planNow()
     return p == null ? (sent ?? LIMITS.minWatts) : clamp(p + offset)
+  }
+  const planBlocks = () => (ramp ? rampBlocks(ramp, elapsedS) : blocks)
+  const freshTrainer = (now: number) => (trainer && now - trainer.at < TRAINER_FRESH_MS ? trainer.d : null)
+  const power3s = (now: number) => mean(powers.filter((p) => now - p.at < TRAINER_FRESH_MS).map((p) => p.w))
+
+  const rampView = (): RampView | null => {
+    if (!ramp) return null
+    const { phase, rampStartS, rampEndS } = ramp
+    const i = phase === 'ramp' ? stepIndexAt(ramp, elapsedS) : null
+    return {
+      phase,
+      riderFtp: ftp,
+      stepIndex: i,
+      stepWatts: i == null ? null : stepWatts(i),
+      nextWatts: i == null ? null : stepWatts(i + 1),
+      phaseLeftS:
+        phase === 'warmup' ? rampStartS - elapsedS
+        : phase === 'ramp' ? RAMP.stepS - ((elapsedS - rampStartS) % RAMP.stepS)
+        : Math.max(0, (rampEndS ?? elapsedS) + RAMP.cooldownS - elapsedS),
+      canSkipWarmup: phase === 'warmup' && elapsedS >= RAMP.skipWarmupAfterS && state === 'running',
+      failInS: failInS(ramp),
+      result: ramp.result
+    }
+  }
+  /** Ends the ramp now (failure, "I'm done" or ride end) and switches to the cool-down. */
+  const finishRamp = () => {
+    if (!ramp || ramp.phase !== 'ramp') return
+    endRamp(ramp, elapsedS, samples, ftp)
+    offset = 0
   }
   const send = (w: number) => {
     sent = w
@@ -95,27 +131,29 @@ export function createRideController(opts: {
   let current: RideView
   const buildView = (): RideView => {
     const now = Date.now()
-    const fresh = trainer && now - trainer.at < TRAINER_FRESH_MS ? trainer.d : null
+    const fresh = freshTrainer(now)
     const bpm = hr && now - hr.at < HR_FRESH_MS ? hr.bpm : null
-    const p3 = mean(powers.filter((p) => now - p.at < TRAINER_FRESH_MS).map((p) => p.w))
+    const p3 = power3s(now)
+    const plan = planBlocks()
     return {
       state,
       mode,
       workoutName: opts.workout?.name ?? null,
-      blocks,
+      blocks: plan,
       elapsedS,
       target: target(),
       planTarget: planNow(),
-      offset: blocks ? offset : 0,
+      offset: blocks || ramp ? offset : 0,
       power3s: p3 == null ? null : Math.round(p3),
       cadence: fresh ? fresh.cadence : null,
       hr: bpm,
       hrZone: hrZone(bpm, maxHr),
-      block: blocks ? blockAt(blocks, elapsedS) : null,
+      block: plan ? blockAt(plan, elapsedS) : null,
       totalRemainingS: blocks ? Math.max(0, totalS - elapsedS) : null,
       samples: samples.slice(),
       stats: rideStats(samples, elapsedS),
-      rideId
+      rideId,
+      ramp: rampView()
     }
   }
   const emit = () => {
@@ -131,7 +169,7 @@ export function createRideController(opts: {
         state = 'autoPaused'
         release()
       } else {
-        const t = trainer && now - trainer.at < TRAINER_FRESH_MS ? trainer.d : null
+        const t = freshTrainer(now)
         const h = hr && now - hr.at < HR_FRESH_MS ? hr.bpm : null
         const s: Sample = {
           tS: elapsedS,
@@ -147,6 +185,14 @@ export function createRideController(opts: {
         if (pending.length >= FLUSH_EVERY) void flush()
         if (blocks) {
           if (elapsedS >= totalS) {
+            void end()
+            return
+          }
+          if (target() !== sent) send(target())
+        }
+        if (ramp) {
+          if (tickRamp(ramp, { tS: elapsedS, fresh: t != null, cadence: t?.cadence ?? null, power3s: power3s(now) })) finishRamp()
+          if (cooldownDone(ramp, elapsedS)) {
             void end()
             return
           }
@@ -168,6 +214,7 @@ export function createRideController(opts: {
         if (state === 'running') pedaled = true
         if (state === 'autoPaused' && !ending) {
           state = 'running'
+          if (ramp) graceAfterResume(ramp, elapsedS)
           send(target())
           emit()
         }
@@ -184,10 +231,17 @@ export function createRideController(opts: {
     ending = true
     if (timer) clearInterval(timer)
     timer = null
+    finishRamp() // ended mid-ramp: the result counts up to here
     release()
     await flush()
+    const stats = rideStats(samples, elapsedS)
     // 'finished' only once the stats are stored: the summary screen reads them from the DB
-    if (rideId != null) await api.rides.finish(rideId, rideStats(samples, elapsedS)).catch((e) => console.error('finish failed', e))
+    if (rideId != null) {
+      await (ramp
+        ? api.rides.finish(rideId, stats, { blocks: rampBlocks(ramp, elapsedS, true), ramp: ramp.result })
+        : api.rides.finish(rideId, stats)
+      ).catch((e) => console.error('finish failed', e))
+    }
     state = 'finished'
     emit()
   }
@@ -198,19 +252,20 @@ export function createRideController(opts: {
       subs.add(cb)
       return () => void subs.delete(cb)
     },
-    async start() {
+    async start(o) {
       if (state !== 'ready') return
+      if (o?.ftp) ftp = o.ftp
       rideId = await api.rides.start({
         mode,
         workoutId: opts.workout?.id ?? null,
-        workoutName: opts.workout?.name ?? null,
+        workoutName: ramp ? 'Ramp test' : opts.workout?.name ?? null,
         blocks,
         ftp
       })
       state = 'running'
       lastPedalAt = Date.now()
       send(target())
-      timer = setInterval(tick, 1000)
+      timer = setInterval(tick, opts.tickMs ?? 1000)
       emit()
     },
     pause() {
@@ -223,6 +278,7 @@ export function createRideController(opts: {
       if (state !== 'paused' && state !== 'autoPaused') return
       state = 'running'
       lastPedalAt = Date.now()
+      if (ramp) graceAfterResume(ramp, elapsedS)
       send(target())
       emit()
     },
@@ -232,7 +288,8 @@ export function createRideController(opts: {
     },
     shift(delta) {
       if (state === 'finished') return
-      if (blocks) {
+      if (ramp?.phase === 'ramp') return
+      if (blocks || ramp) {
         const p = planNow()
         if (p == null) return
         offset = clamp(p + offset + delta) - p
@@ -240,6 +297,18 @@ export function createRideController(opts: {
         freeTarget = clamp(freeTarget + delta)
       }
       if (state === 'running' && target() !== sent) send(target())
+      emit()
+    },
+    skipWarmup() {
+      if (!ramp || state !== 'running' || !skipWarmup(ramp, elapsedS)) return
+      offset = 0
+      send(target())
+      emit()
+    },
+    rampDone() {
+      if (!ramp || ramp.phase !== 'ramp' || state === 'finished') return
+      finishRamp()
+      if (state === 'running') send(target())
       emit()
     },
     dispose() {

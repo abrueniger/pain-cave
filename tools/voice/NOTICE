@@ -1,0 +1,8 @@
+The coach voice clips in src/renderer/public/voice/ were generated with Fish Audio S2 Pro
+(https://huggingface.co/fishaudio/s2-pro), run locally via mlx-audio (8-bit MLX conversion).
+
+This model is licensed under the Fish Audio Research License, Copyright © 39 AI, INC. All Rights Reserved.
+License: https://huggingface.co/fishaudio/s2-pro/blob/main/LICENSE.md
+Use in PainCave is non-commercial (hobby project). Built with Fish Audio.
+
+The reference voice (reference.flac) is itself a Fish Audio S2 Pro output, not a recording of a real person.

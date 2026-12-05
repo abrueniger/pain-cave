@@ -9,7 +9,7 @@ const agg = (id: number, d: number, o: {
 } = {}): RideAgg => ({
   ride: {
     id, startedAt: day(d), endedAt: day(d), mode: 'free', workoutId: null, workoutName: null, blocks: null, ftp: 200,
-    durationS: 3600, avgPower: 0, maxPower: 0, avgHr: null, maxHr: null, avgCadence: 0, kj: 500, ...o.ride
+    durationS: 3600, avgPower: 0, maxPower: 0, avgHr: null, maxHr: null, avgCadence: 0, kj: 500, ramp: null, ...o.ride
   },
   distanceKm: o.km ?? 30,
   zoneS: o.zoneS ?? [0, 0, 0, 0, 0, 0],
@@ -120,7 +120,7 @@ describe('specials', () => {
       .toMatchObject({ firstPlanned: 1, asPlanned: 1, harderThanPlanned: 1 })
   })
 
-  it('ramp test: Test workout named "Ramp test" (else ride name), ≥ 60 s at FTP, completion not required', () => {
+  it('ramp test: ramp mode or a Test workout named "Ramp test" (else ride name), ≥ 60 s at FTP, completion not required', () => {
     const ramp = (o: Partial<RideSummary>, atFtpS = 60) => [agg(1, 1, { ride: planned({ durationS: 900, ...o }), plan: { atFtpS } })]
     const lib = [{ id: 1, name: 'Ramp test', category: 'Test' as const }]
     expect(unlocked(ramp({ workoutName: 'Ramp test' }), lib).rampTest).toBe(1)
@@ -129,6 +129,8 @@ describe('specials', () => {
     expect(unlocked(ramp({ workoutName: 'Old name' }), lib).rampTest).toBe(1) // workout still exists
     expect(unlocked(ramp({ workoutName: 'Ramp test' })).rampTest).toBe(1) // workout deleted → name fallback
     expect(unlocked(ramp({ workoutName: 'Ramp' })).rampTest).toBeNull()
+    expect(unlocked(ramp({ mode: 'ramp', workoutId: null, workoutName: 'Ramp test' })).rampTest).toBe(1) // ramp test mode
+    expect(unlocked(ramp({ mode: 'ramp', workoutId: null }, 59)).rampTest).toBeNull()
   })
 })
 

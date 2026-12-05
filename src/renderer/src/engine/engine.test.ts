@@ -35,7 +35,7 @@ describe('hrZone', () => {
   })
 })
 
-function setup(mode: 'free' | 'planned', b: Block[] = blocks, unit: PowerUnit = 'watts') {
+function setup(mode: 'free' | 'planned' | 'ramp', b: Block[] = blocks, unit: PowerUnit = 'watts') {
   const handlers: { [E in keyof DeviceEvents]?: DeviceEvents[E][] } = {}
   const devices = {
     on(e: keyof DeviceEvents, cb: never) {
@@ -203,5 +203,49 @@ describe('ride controller', () => {
     expect(ctrl.view().power3s).toBe(250)
     await ctrl.discard()
     expect(rides.delete).toHaveBeenCalledWith(7)
+  })
+
+  it('ramp test: warm-up, skip, steps, fails on a 5 s stall, cool-down, then stores the ridden plan and result', async () => {
+    const { ctrl, rides, ride, lastSent } = setup('ramp')
+    await ctrl.start({ ftp: 230 })
+    expect(rides.start).toHaveBeenCalledWith({ mode: 'ramp', workoutId: null, workoutName: 'Ramp test', blocks: null, ftp: 230 })
+    expect(lastSent()).toBe(80)
+    await ride(119)
+    expect(ctrl.view().ramp).toMatchObject({ phase: 'warmup', canSkipWarmup: false, phaseLeftS: 181 })
+    await ride(1)
+    expect(ctrl.view().ramp!.canSkipWarmup).toBe(true)
+    ctrl.skipWarmup()
+    expect(lastSent()).toBe(100)
+    ctrl.shift(50) // ignored during the ramp
+    expect(ctrl.view().target).toBe(100)
+    await ride(60 * 6, { power: 1000 }) // 6 steps, power always above target
+    expect(ctrl.view().ramp).toMatchObject({ phase: 'ramp', stepIndex: 6, stepWatts: 220, nextWatts: 240 })
+    expect(lastSent()).toBe(220)
+    await ride(4, { cadence: 40, power: 220 })
+    expect(ctrl.view().ramp).toMatchObject({ phase: 'ramp', failInS: 1 })
+    await ride(1, { cadence: 40, power: 220 })
+    const r = ctrl.view().ramp!
+    expect(r.phase).toBe('cooldown')
+    expect(r.result).toMatchObject({ steps: 6, peakW: 220, riderFtp: 230, ftp: 750 })
+    expect(lastSent()).toBe(50)
+    await ride(300)
+    expect(ctrl.view().state).toBe('finished')
+    const [, , extra] = rides.finish.mock.calls[0] as unknown as [number, unknown, { blocks: ResolvedBlock[]; ramp: unknown }]
+    expect(extra.ramp).toEqual(r.result)
+    expect(extra.blocks.map((b) => b.durationS)).toEqual([120, 60, 60, 60, 60, 60, 60, 5, 300])
+  })
+
+  it('ramp test: "I\'m done" ends the ramp; End mid-ramp still stores a result', async () => {
+    const a = setup('ramp')
+    await a.ctrl.start()
+    await a.ride(300 + 200)
+    a.ctrl.rampDone()
+    expect(a.ctrl.view().ramp).toMatchObject({ phase: 'cooldown', result: { steps: 3, peakW: 160 } })
+    const b = setup('ramp')
+    await b.ctrl.start()
+    await b.ride(300 + 130)
+    await b.ctrl.end()
+    const [, , extra] = b.rides.finish.mock.calls[0] as unknown as [number, unknown, { ramp: { steps: number; ftp: number | null } }]
+    expect(extra.ramp).toMatchObject({ steps: 2, ftp: null })
   })
 })

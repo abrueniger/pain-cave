@@ -4,6 +4,9 @@ import { ftpRecord } from '../../shared/gamification'
 import { DEFAULT_FTP, type FtpRecordEntry } from '../../shared/types'
 import { api } from './api'
 
+/** Whole watts, 50–600. */
+export const validFtp = (t: string) => /^\d+$/.test(t) && +t >= 50 && +t <= 600
+
 let current: number | null = null
 const subs = new Set<(ftp: number) => void>()
 

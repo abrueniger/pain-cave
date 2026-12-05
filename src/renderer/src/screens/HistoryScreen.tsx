@@ -66,7 +66,9 @@ export function HistoryScreen({ nav }: { nav: Nav }) {
                           : (
                               <span className="h-work">
                                 <b>{r.workoutName ?? 'Workout'}</b>
-                                {isIncomplete(r) && <span className="badge warn">Incomplete</span>}
+                                {r.ramp?.ftp != null
+                                  ? <span className="badge ok">FTP {r.ramp.ftp} W</span>
+                                  : isIncomplete(r) && <span className="badge warn">Incomplete</span>}
                               </span>
                             )}
                         <Num v={formatDuration(r.durationS)} />

@@ -8,6 +8,7 @@ import { formatDuration } from '../format'
 import { EarnedStrip } from './Earned'
 import { RideChart } from './RideChart'
 import { IconTrash } from './icons'
+import { RampResultCard } from './RampResultCard'
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -24,7 +25,7 @@ export const bestLabel = (s: number) => (s < 60 ? `${s} s` : `${s / 60} min`)
 
 /** Crashed (never finished) or ended before the last block. */
 export const isIncomplete = (r: RideSummary) =>
-  r.endedAt == null || (r.blocks != null && r.durationS < workoutDurationS(r.blocks))
+  r.endedAt == null || (r.mode === 'ramp' ? r.ramp?.ftp == null : r.blocks != null && r.durationS < workoutDurationS(r.blocks))
 
 export const IconCheck = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -75,14 +76,14 @@ export function RideReport({ ride, samples, eyebrow, actions, summary = false }:
   }, [ride.id])
   const start = new Date(ride.startedAt)
   const end = ride.endedAt ? new Date(ride.endedAt) : new Date(start.getTime() + ride.durationS * 1000)
-  const kind = !ride.blocks ? 'free ride' : incomplete ? `planned ${formatDuration(workoutDurationS(ride.blocks))}` : 'planned workout'
+  const kind = ride.mode === 'ramp' ? 'ramp test' : !ride.blocks ? 'free ride' : incomplete ? `planned ${formatDuration(workoutDurationS(ride.blocks))}` : 'planned workout'
   return (
     <main className="page report">
       <header className="report-head">
         <div>
           {eyebrow}
           <div className="report-title">
-            <h1>{ride.mode === 'planned' ? (ride.workoutName ?? 'Planned workout') : 'Free ride'}</h1>
+            <h1>{ride.mode === 'free' ? 'Free ride' : (ride.workoutName ?? 'Planned workout')}</h1>
             <span className={`badge ${incomplete ? 'warn' : 'ok'}`}>{incomplete ? 'Incomplete' : 'Completed'}</span>
           </div>
           <div className="report-meta">
@@ -92,6 +93,7 @@ export function RideReport({ ride, samples, eyebrow, actions, summary = false }:
         <div className="report-actions">{actions}</div>
       </header>
       {gains && <EarnedStrip gains={gains} level={summary} />}
+      {ride.ramp && <RampResultCard result={ride.ramp} canApply={summary} />}
       <section className="card report-stats">
         <Stat label="Duration" value={formatDuration(ride.durationS)} />
         <Stat label="Avg power" value={ride.avgPower} unit="W" />
@@ -106,7 +108,7 @@ export function RideReport({ ride, samples, eyebrow, actions, summary = false }:
           blocks={ride.blocks}
           samples={samples}
           height="fill"
-          endS={incomplete && ride.blocks ? ride.durationS : undefined}
+          endS={incomplete && ride.blocks && ride.mode !== 'ramp' ? ride.durationS : undefined}
         />
       </section>
     </main>

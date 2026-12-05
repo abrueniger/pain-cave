@@ -58,9 +58,14 @@ export function HomeScreen({ nav }: { nav: Nav }) {
           <path d="M0 80h36V58h72V30h108V5h70" />
         </svg>
         <div className="free-start">
-          <button className="primary xl" disabled={!trainerOk} onClick={() => nav({ name: 'ride', mode: 'free' })}>
-            <IconPlay />Start free ride
-          </button>
+          <div className="free-btns">
+            <button className="primary xl" disabled={!trainerOk} onClick={() => nav({ name: 'ride', mode: 'free' })}>
+              <IconPlay />Start free ride
+            </button>
+            <button className="xl" disabled={!trainerOk} onClick={() => nav({ name: 'ride', mode: 'ramp' })} title="FTP test with voice coach">
+              Ramp test
+            </button>
+          </div>
           {!trainerOk && <span className="small warn">Trainer not connected</span>}
         </div>
       </section>
@@ -95,7 +100,7 @@ export function HomeScreen({ nav }: { nav: Nav }) {
           <header>
             <div>
               <div className="label">Last ride</div>
-              <div className="rname">{last.ride.workoutName ?? 'Free ride'}</div>
+              <div className="rname">{last.ride.workoutName ?? 'Free ride'}{last.ride.ramp?.ftp != null && <span className="badge ok">FTP {last.ride.ramp.ftp} W</span>}</div>
               <div className="small muted">{rideDate(last.ride.startedAt)}</div>
             </div>
             <More onClick={() => nav({ name: 'rideDetail', rideId: last.ride.id })}>View ride</More>

@@ -4,7 +4,7 @@ import type { Block, RideSummary, Sample } from './types'
 
 const ride = (id: number, startedAt: string, extra: Partial<RideSummary> = {}): RideSummary => ({
   id, startedAt, endedAt: startedAt, mode: 'free', workoutId: null, workoutName: null, blocks: null, ftp: 200,
-  durationS: 0, avgPower: 0, maxPower: 0, avgHr: null, maxHr: null, avgCadence: 0, kj: 0, ...extra
+  durationS: 0, avgPower: 0, maxPower: 0, avgHr: null, maxHr: null, avgCadence: 0, kj: 0, ramp: null, ...extra
 })
 const samples = (power: (number | null)[], hr: number | null = null): Sample[] =>
   power.map((p, tS) => ({ tS, power: p, targetPower: 100, cadence: 90, hr, speed: 36 }))

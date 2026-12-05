@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
-import { openDb } from './db'
+import { SCHEMA_VERSION, openDb } from './db'
 import { LIBRARY } from '../shared/library'
 import type { Block, NewRide, Sample } from '../shared/types'
 
@@ -188,7 +188,7 @@ describe('db', () => {
     const path = tmpPath()
     openDb(path).close()
     const v2 = new DatabaseSync(path)
-    v2.exec(`ALTER TABLE rides DROP COLUMN plan_json; PRAGMA user_version = 2;
+    v2.exec(`ALTER TABLE rides DROP COLUMN plan_json; ALTER TABLE rides DROP COLUMN result_json; PRAGMA user_version = 2;
       INSERT INTO rides (id, started_at, ended_at, mode, blocks_json, duration_s, kj, ftp)
       VALUES (1, '2026-09-01T10:00:00Z', '2026-09-01T11:00:00Z', 'planned', '[{"type":"steady","durationS":60,"watts":150}]', 60, 12, 140);`)
     const ins = v2.prepare('INSERT INTO samples VALUES (1, ?, 200, ?, 90, NULL, 36)')
@@ -203,8 +203,34 @@ describe('db', () => {
     expect(old.prepare('PRAGMA user_version').get()).toEqual({ user_version: 2 })
     old.close()
     const raw = new DatabaseSync(path)
-    expect(raw.prepare('PRAGMA user_version').get()).toEqual({ user_version: 3 })
+    expect(raw.prepare('PRAGMA user_version').get()).toEqual({ user_version: SCHEMA_VERSION })
     expect(JSON.parse(raw.prepare('SELECT plan_json FROM rides').get()!.plan_json as string)).toEqual({ minOffset: -1, plus10S: 0, atFtpS: 60 })
     raw.close()
+  })
+
+  it('migrates a v3 database: ramp results; the unedited old Ramp test workout is removed', () => {
+    const path = tmpPath()
+    openDb(path).close()
+    const v3 = new DatabaseSync(path)
+    const old = [
+      { type: 'ramp', durationS: 600, startWatts: 45, endWatts: 60 },
+      ...Array.from({ length: 16 }, (_, i) => ({ type: 'steady', durationS: 60, watts: 60 + 6 * i, label: `Step ${i + 1}` })),
+      { type: 'ramp', durationS: 300, startWatts: 55, endWatts: 40 }
+    ]
+    v3.exec('ALTER TABLE rides DROP COLUMN result_json; PRAGMA user_version = 3')
+    const ins = v3.prepare(`INSERT INTO workouts (name, power_unit, category, blocks_json, created_at, updated_at) VALUES (?, 'ftp', 'Test', ?, '', '')`)
+    ins.run('Ramp test', JSON.stringify(old))
+    ins.run('Ramp test', JSON.stringify(old.slice(1))) // edited by the user: kept
+    v3.close()
+    const db = openDb(path)
+    expect(db.workouts.list().filter(w => w.name === 'Ramp test')).toHaveLength(1)
+    const id = db.rides.start({ mode: 'ramp', workoutId: null, workoutName: 'Ramp test', blocks: null, ftp: 210 })
+    db.rides.appendSamples(id, Array.from({ length: 120 }, (_, t) => ({ tS: t, power: 150, targetPower: 150, cadence: 90, hr: null, speed: null })))
+    const ramp = { ftp: 180, best1minW: 240, steps: 7, peakW: 240, riderFtp: 210 }
+    const blocks = [{ type: 'steady' as const, durationS: 120, watts: 150, label: 'Step 1' }]
+    db.rides.finish(id, { durationS: 120, avgPower: 150, maxPower: 150, avgHr: null, maxHr: null, avgCadence: 90, kj: 18 }, { blocks, ramp })
+    expect(db.rides.get(id)!.ride).toMatchObject({ mode: 'ramp', blocks, ramp })
+    expect(db.rides.list().filter(r => r.mode !== 'ramp').every(r => r.ramp === null)).toBe(true)
+    db.close()
   })
 })

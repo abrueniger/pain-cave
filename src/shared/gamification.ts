@@ -40,6 +40,7 @@ export const isIncomplete = (r: RideSummary) =>
 type WorkoutRef = Pick<Workout, 'id' | 'name' | 'category'>
 
 const isRampTest = (r: RideSummary, workouts: WorkoutRef[]) => {
+  if (r.mode === 'ramp') return true
   const w = r.workoutId == null ? undefined : workouts.find(x => x.id === r.workoutId)
   return w ? w.category === 'Test' && w.name === 'Ramp test' : r.workoutName === 'Ramp test'
 }

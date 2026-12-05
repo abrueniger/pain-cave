@@ -4,6 +4,7 @@ export type Route =
   | { name: 'workouts' }
   | { name: 'builder'; workoutId: number | null } // null = new workout
   | { name: 'ride'; mode: 'free' }
+  | { name: 'ride'; mode: 'ramp' } // ramp test (FTP)
   | { name: 'ride'; mode: 'planned'; workoutId: number }
   | { name: 'history' }
   | { name: 'progress' } // analytics across rides

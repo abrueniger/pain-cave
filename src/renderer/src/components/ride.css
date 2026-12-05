@@ -194,3 +194,26 @@
 @keyframes emblem-in { from { transform: scale(0.85); } }
 @keyframes glow-in { 0% { stroke: rgba(169, 156, 255, 0); } 50% { stroke: rgba(169, 156, 255, 1); } }
 @keyframes bar-in { from { width: 0; } }
+
+/* ---------- ramp test ---------- */
+.fail-banner { border-color: rgba(240, 86, 74, 0.6); background: rgba(240, 86, 74, 0.12); }
+.fail-banner .pb-icon { background: var(--danger-fill); color: #fff; }
+.fail-banner .pb-text strong { color: var(--danger); }
+.fail-count { font-size: 44px; font-weight: 700; color: var(--danger); padding-right: 12px; }
+.ramp-ftp { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: -8px 0 24px; }
+.ramp-ftp input { width: 110px; text-align: right; font-size: 20px; font-variant-numeric: tabular-nums; }
+.ramp-ftp .unit { margin-left: 6px; }
+.ramp-result { flex: none; display: flex; align-items: center; gap: 40px; padding: 18px 24px; }
+.ramp-result.live { border-color: rgba(60, 203, 127, 0.5); }
+.rr-main { display: flex; flex-direction: column; gap: 2px; min-width: 220px; }
+.rr-ftp { display: flex; align-items: baseline; gap: 6px; }
+.rr-ftp .num { font-size: 44px; line-height: 48px; font-weight: 700; color: var(--ok); }
+.rr-what { margin-left: 8px; color: var(--text-2); }
+.rr-short { font-size: 16px; font-weight: 600; }
+.rr-facts { display: flex; gap: 32px; }
+.rr-facts > span { display: flex; flex-direction: column; }
+.rr-facts .num { font-size: 22px; }
+.rr-facts .unit { margin-left: 4px; }
+.rr-apply { margin-left: auto; display: flex; align-items: center; gap: 16px; }
+.rr-done { display: flex; align-items: center; gap: 8px; color: var(--ok); font-weight: 600; }
+.rr-done svg { width: 18px; height: 18px; }

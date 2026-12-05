@@ -26,8 +26,5 @@ export const LIBRARY: WorkoutInput[] = [
   w('VO2max 5×3', 'VO2max', [reps(5, 180, 115, 180, 50)]),
   w('VO2max 30/30s', 'VO2max', sets(3, reps(8, 30, 120, 30, 50), 5)),
   w('Tabata 8×20/10', 'Anaerobic', sets(2, reps(8, 20, 170, 10, 40), 5)),
-  w('Anaerobic 6×1', 'Anaerobic', [reps(6, 60, 130, 180, 50)]),
-  // 1-min steps +6 % from 60 % up to 150 %: ride until you can't hold it, then end the ride
-  w('Ramp test', 'Test', Array.from({ length: 16 }, (_, i) => ({ type: 'steady', durationS: 60, watts: 60 + 6 * i, label: `Step ${i + 1}` }) as Block),
-    { type: 'ramp', durationS: 600, startWatts: 45, endWatts: 60 }, { type: 'ramp', durationS: 300, startWatts: 55, endWatts: 40 })
+  w('Anaerobic 6×1', 'Anaerobic', [reps(6, 60, 130, 180, 50)])
 ]

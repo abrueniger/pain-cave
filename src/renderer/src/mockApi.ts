@@ -77,7 +77,7 @@ export const mockApi: Api = {
       rides.set(id, {
         ride: {
           ...clone(r), id, startedAt: now(), endedAt: null,
-          durationS: 0, avgPower: 0, maxPower: 0, avgHr: null, maxHr: null, avgCadence: 0, kj: 0
+          durationS: 0, avgPower: 0, maxPower: 0, avgHr: null, maxHr: null, avgCadence: 0, kj: 0, ramp: null
         },
         samples: []
       })
@@ -86,9 +86,12 @@ export const mockApi: Api = {
     async appendSamples(rideId, samples) {
       rides.get(rideId)?.samples.push(...clone(samples))
     },
-    async finish(rideId, stats) {
+    async finish(rideId, stats, extra) {
       const r = rides.get(rideId)
-      if (r) r.ride = { ...r.ride, ...stats, endedAt: now() }
+      if (!r) return
+      r.ride = { ...r.ride, ...stats, endedAt: now() }
+      if (extra?.blocks) r.ride.blocks = clone(extra.blocks)
+      if (extra?.ramp !== undefined) r.ride.ramp = clone(extra.ramp)
     },
     list: async () => clone([...rides.values()].map(r => r.ride).reverse()),
     get: async id => clone(rides.get(id) ?? null),

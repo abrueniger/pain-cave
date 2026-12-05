@@ -23,6 +23,8 @@
 
 .home .last { grid-column: span 8; padding: 22px 28px; }
 .home .last header { align-items: flex-start; }
+.home .free-btns { display: flex; flex-wrap: wrap; gap: 12px; }
+.home .rname .badge { margin-left: 10px; vertical-align: 3px; }
 .home .rname { font-size: 20px; line-height: 28px; font-weight: 600; margin-top: 6px; }
 .home .last .well { margin-top: 14px; padding: 10px 12px; background: var(--input); border: 1px solid var(--border); border-radius: var(--r-lg); }
 .home .stats { display: flex; gap: 40px; margin-top: 14px; }

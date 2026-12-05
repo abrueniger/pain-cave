@@ -34,6 +34,10 @@ you what's coming next, and a history that shows whether you're getting fitter.
 - **Planned workouts** — the whole profile ahead of you, a "now" marker, the current and next block,
   and a 5-second countdown with beeps before every block change. Shifting adds an offset to the
   rest of the workout when you feel strong (or don't).
+- **Ramp test** — 5 min warm-up, then 100 W and +20 W every minute until you can't go on. It notices
+  when you're done (cadence below 50 rpm for 5 s, not a 1-second dip), estimates your FTP (75 % of
+  your best minute) and sets it with one click. A **voice coach** explains the test, announces every
+  step, pushes harder the closer you get to your FTP and congratulates you at the end.
 - **Big, condensed numbers** readable from the saddle: 3-s power, target, heart rate tile coloured
   by zone, cadence, speed, distance, block time left.
 - **Auto-pause** when you stop pedaling, **keeps the display awake**, reconnects dropped devices,
@@ -42,8 +46,8 @@ you what's coming next, and a history that shows whether you're getting fitter.
 **Workouts**
 - **Builder** with steady, ramp and **interval** blocks, drag & drop (hold ⌥/Alt to copy),
   live profile preview, in **watts or % FTP**.
-- **15 classic workouts** included — sweet spot, over-unders, threshold, VO2max 30/30s, Tabata,
-  pyramid, a ramp test and more.
+- **14 classic workouts** included — sweet spot, over-unders, threshold, VO2max 30/30s, Tabata,
+  pyramid and more.
 - **Import `.zwo` files** from Zwift, intervals.icu, TrainerDay or anywhere else.
 
 **Progress**
@@ -100,7 +104,7 @@ Requires Node 24+.
 
 ```bash
 npm install
-npm run dev:fake   # simulated trainer, controller and HR strap (F8 toggles pedaling)
+npm run dev:fake   # simulated trainer, controller and HR strap (F8 toggles pedaling, F9 grinding)
 npm run dev        # real Bluetooth devices
 npm test           # vitest
 npm run typecheck
@@ -118,6 +122,10 @@ npm run build:win  # → dist/win-unpacked/PainCave.exe
 - **Docs:** [spec and verified hardware protocol](docs/spec.md) ·
   [design system](docs/design.md) · [gamification](docs/design-gamification.md).
   The `spike/` folder holds the Python/bleak scripts used to reverse-check the protocols.
+- **Coach voice:** the clips in `src/renderer/public/voice/` are generated once, locally, from
+  `tools/voice/lines.json` with [Fish Audio S2 Pro](https://huggingface.co/fishaudio/s2-pro)
+  (`uv run tools/voice/generate.py`, Apple Silicon). Built with Fish Audio — the model is under the
+  Fish Audio Research License (non-commercial); see [tools/voice/NOTICE](tools/voice/NOTICE).
 
 ## Disclaimer
 

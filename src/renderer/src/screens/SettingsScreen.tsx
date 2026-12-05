@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { DEFAULT_MAX_HR, type BluetoothCandidate } from '../../../shared/types'
 import { api } from '../api'
 import { devices, type DeviceKind } from '../devices'
-import { IconBluetooth, IconController, IconHeart, IconInfo, IconTrainer, IconX } from '../components/icons'
-import { setFtp, useFtp } from '../ftp'
+import { IconBluetooth, IconController, IconHeart, IconInfo, IconPlay, IconTrainer, IconX } from '../components/icons'
+import { setFtp, useFtp, validFtp } from '../ftp'
+import { say, setVoiceEnabled } from '../voice'
 import type { Nav } from '../route'
 import { FtpSuggestion } from './ProgressScreen'
 import './devices.css'
@@ -32,7 +33,6 @@ const KINDS = Object.keys(SLOTS) as DeviceKind[]
 
 const ZONES = [50, 60, 70, 80, 90, 100]
 const validHr = (t: string) => /^\d+$/.test(t) && +t >= 100 && +t <= 230
-const validFtp = (t: string) => /^\d+$/.test(t) && +t >= 50 && +t <= 600
 
 function FtpCard() {
   const ftp = useFtp()
@@ -68,6 +68,35 @@ function FtpCard() {
         {invalid && <div className="error-text">Enter 50–600 W</div>}
       </div>
       <div className="ftp-right"><FtpSuggestion estimate={estimate} /></div>
+    </section>
+  )
+}
+
+/** Ramp test voice coach on/off ('voiceCoach' = '0' is off). */
+function VoiceCard() {
+  const [on, setOn] = useState<boolean | null>(null)
+  useEffect(() => {
+    api.settings.get('voiceCoach').then((v) => setOn(v !== '0'))
+  }, [])
+  const toggle = (v: boolean) => {
+    setOn(v)
+    setVoiceEnabled(v)
+    api.settings.set('voiceCoach', v ? '1' : '0')
+  }
+  return (
+    <section className="card zones-card">
+      <div className="zones-left">
+        <h2>Voice coach</h2>
+        <p className="small muted">Talks you through the ramp test.</p>
+      </div>
+      <div className="voice-right">
+        <label className="check">
+          <input type="checkbox" checked={on ?? true} disabled={on == null} onChange={(e) => toggle(e.target.checked)} />
+          Coach voice during the ramp test
+        </label>
+        <button disabled={!on} onClick={() => say([{ id: 'warmup-welcome', urgent: true }])}><IconPlay />Play sample</button>
+        <p className="small muted">Voice generated locally with Fish Audio S2 Pro (Fish Audio Research License, non-commercial). Built with Fish Audio.</p>
+      </div>
     </section>
   )
 }
@@ -247,6 +276,7 @@ export function SettingsScreen(_: { nav: Nav }) {
       </section>
 
       <FtpCard />
+      <VoiceCard />
 
       {dialogOpen && slot && (
         <div className="backdrop">

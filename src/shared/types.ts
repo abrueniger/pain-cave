@@ -32,7 +32,16 @@ export interface WorkoutInput {
   blocks: Block[]
 }
 
-export type RideMode = 'free' | 'planned'
+export type RideMode = 'free' | 'planned' | 'ramp'
+
+/** Outcome of a ramp test (mode 'ramp'), stored with the ride. */
+export interface RampResult {
+  ftp: number | null // round(0.75 × best1minW); null = fewer than RAMP.minSteps completed steps
+  best1minW: number | null // best 60 s average power during the ramp
+  steps: number // completed 1-min steps
+  peakW: number // target of the step the rider ended in
+  riderFtp: number // FTP the rider entered before the test (coaching reference)
+}
 
 /** One row per second of moving time. Raw values; null = no data from that device. */
 export interface Sample {
@@ -61,8 +70,9 @@ export interface RideSummary extends RideStats {
   mode: RideMode
   workoutId: number | null
   workoutName: string | null
-  blocks: Block[] | null // snapshot of the plan at ride start, resolved to absolute watts
+  blocks: Block[] | null // snapshot of the plan at ride start, resolved to absolute watts (ramp test: what was actually ridden)
   ftp: number | null // FTP setting at ride start
+  ramp: RampResult | null // ramp test only
 }
 
 export interface NewRide {
@@ -71,6 +81,11 @@ export interface NewRide {
   workoutName: string | null
   blocks: Block[] | null // resolved (absolute watts, no intervals)
   ftp: number | null
+}
+
+export interface RideFinishExtra {
+  blocks?: Block[]
+  ramp?: RampResult | null
 }
 
 /** Best average power over a duration within one ride. */
@@ -177,7 +192,8 @@ export interface Api {
     /** Creates the ride row (endedAt null, stats 0) and returns its id. */
     start(r: NewRide): Promise<number>
     appendSamples(rideId: number, samples: Sample[]): Promise<void>
-    finish(rideId: number, stats: RideStats): Promise<void>
+    /** extra: ramp test — the blocks actually ridden (replace the start snapshot) and the result. */
+    finish(rideId: number, stats: RideStats, extra?: RideFinishExtra): Promise<void>
     list(): Promise<RideSummary[]> // newest first
     get(id: number): Promise<{ ride: RideSummary; samples: Sample[] } | null>
     delete(id: number): Promise<void> // also deletes samples
@@ -220,6 +236,7 @@ export type SettingKey =
   | 'maxHr' // default 175
   | 'ftp' // W, default DEFAULT_FTP
   | 'ftpRecords' // JSON FtpRecordEntry[] – appended when the FTP is raised above every earlier value
+  | 'voiceCoach' // '0' = ramp test coach voice off; default on
   | 'device.trainer' // JSON StoredDevice
   | 'device.controller'
   | 'device.hr'

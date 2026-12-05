@@ -49,3 +49,6 @@
 .pair-dialog .pd-foot { display: flex; justify-content: flex-end; padding: 16px 24px 20px; }
 .devices .ftp-right { max-width: 520px; padding-top: 4px; }
 .devices .ftp-right .ftp-suggest { border-top: 0; padding-top: 0; }
+.voice-right { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.voice-right .check { display: flex; align-items: center; gap: 10px; font-weight: 500; }
+.voice-right .check input { width: 18px; height: 18px; accent-color: var(--accent); }

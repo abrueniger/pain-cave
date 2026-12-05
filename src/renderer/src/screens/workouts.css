@@ -12,7 +12,7 @@
 .wo-chip[aria-pressed='true'] span { color: var(--accent-hi); opacity: 0.75; }
 .wo-sub { margin-top: 4px; color: var(--text-2); }
 
-.card.wo-list { list-style: none; margin: 0; padding: 0; overflow: hidden; }
+.card.wo-list { flex: none; list-style: none; margin: 0; padding: 0; overflow: hidden; }
 .wo-list li { height: 104px; padding: 0 24px; display: flex; align-items: center; gap: 24px; border-top: 1px solid var(--border); }
 .wo-list li:first-child { border-top: 0; }
 .wo-list li:hover { background: var(--surface-2); }

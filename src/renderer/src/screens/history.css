@@ -1,7 +1,7 @@
 /* History table. Spec: docs/design.md "History", "Lists / tables". */
 .history-count { margin: 4px 0 0; color: var(--text-2); }
 
-.card.history-table { padding: 0; overflow: hidden; }
+.card.history-table { flex: none; padding: 0; overflow: hidden; }
 .h-row {
   display: grid; grid-template-columns: 210px 1fr 130px 130px 130px 130px 40px; gap: 16px; align-items: center;
   width: 100%; padding: 0 20px 0 24px;

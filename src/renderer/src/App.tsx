@@ -3,6 +3,7 @@ import '@fontsource-variable/archivo/wdth.css'
 import { devices } from './devices'
 import { guardNav, type Route } from './route'
 import { TopBar } from './components/TopBar'
+import { VoiceCaption } from './components/VoiceCaption'
 import { HomeScreen } from './screens/HomeScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { WorkoutsScreen } from './screens/WorkoutsScreen'
@@ -23,7 +24,12 @@ export function App() {
 
   // The ride screen owns the whole window (and renders its own slim bar for the summary)
   if (route.name === 'ride') {
-    return <RideScreen nav={nav} mode={route.mode} workoutId={route.mode === 'planned' ? route.workoutId : null} />
+    return (
+      <>
+        <RideScreen nav={nav} mode={route.mode} workoutId={route.mode === 'planned' ? route.workoutId : null} />
+        <VoiceCaption />
+      </>
+    )
   }
 
   const screen = (() => {
@@ -43,6 +49,7 @@ export function App() {
     <>
       <TopBar route={route} nav={nav} />
       {screen}
+      <VoiceCaption />
     </>
   )
 }

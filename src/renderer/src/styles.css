@@ -184,3 +184,16 @@ input.invalid, input[aria-invalid='true'] { border-color: var(--danger); box-sha
 [data-platform='darwin'] .appbar, [data-platform='darwin'] .ride-bar { padding-left: 96px; }
 [data-platform='win32'] .appbar, [data-platform='win32'] .ride-bar,
 [data-platform='linux'] .appbar, [data-platform='linux'] .ride-bar { padding-right: 156px; }
+
+/* Coach voice subtitle (components/VoiceCaption) */
+.voice-caption {
+  position: fixed; left: 50%; bottom: 76px; z-index: 50; transform: translateX(-50%);
+  width: max-content; max-width: min(960px, calc(100vw - 64px)); display: flex; align-items: center; gap: 16px;
+  padding: 14px 28px 14px 22px; border-radius: var(--r-tile); pointer-events: none;
+  background: rgba(17, 17, 16, 0.9); border: 1px solid var(--border-strong); box-shadow: var(--shadow-pop);
+  backdrop-filter: blur(8px); animation: vc-in 180ms ease-out;
+}
+.vc-mark { width: 10px; height: 10px; flex: none; border-radius: 50%; background: var(--accent-hi); animation: pulse 0.9s infinite alternate; }
+.vc-text { font-size: 26px; line-height: 34px; font-weight: 600; text-wrap: balance; }
+.vc-text b { color: var(--accent-hi); font-weight: 750; }
+@keyframes vc-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }

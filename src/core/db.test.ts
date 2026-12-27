@@ -3,9 +3,11 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
-import { SCHEMA_VERSION, openDb } from './db'
+import { SCHEMA_VERSION, openStore } from './db'
 import { LIBRARY } from '../shared/library'
 import type { Block, NewRide, Sample } from '../shared/types'
+
+const openDb = (path: string) => openStore(new DatabaseSync(path), path)
 
 const blocks: Block[] = [
   { type: 'ramp', durationS: 300, startWatts: 100, endWatts: 150 },

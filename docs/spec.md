@@ -11,6 +11,36 @@ The trainer runs in ERG mode; the Ride's shift paddles change the target watts.
   opened once via right-click → Open (or `xattr -cr`).
 - macOS needs `NSBluetoothAlwaysUsageDescription` in the app's Info.plist.
 - UI language: English. Dark theme.
+- iPad app from the same repo, see *iPad app*.
+
+### iPad app
+
+- iPadOS 26+, iPad only. Swift shell in `ios/`, no Capacitor, no Swift packages.
+- iOS suspends web views in the background, so the ride must not live in one. The shared core
+  (`src/core/`: engine, device protocol, database, coach) runs in **JavaScriptCore inside the app
+  process**; the React UI runs in a WKWebView and only displays (`src/renderer/src/ios.ts` ↔
+  `src/ios/core.ts`). If iOS drops the web view, the UI reloads and picks up the running ride.
+- Native parts: CoreBluetooth, SQLite, audio. Background modes `bluetooth-central` and `audio`;
+  the trainer's ~1 Hz data keeps waking the app. The engine counts by wall clock and catches up on
+  seconds it slept through.
+- Audio mixes with other apps and lowers them briefly while the coach speaks or a beep plays.
+- Overlay (`ios/PainCave/Overlay.swift`): a **picture-in-picture** window with watts (large), heart rate
+  and time. Opens by itself when the rider leaves the app during a ride, closes when
+  they return or the ride ends; its X hides it until the next switch, the setting
+  `overlay` = `0` turns it off. The numbers are drawn as video frames,
+  because only video gets the system's X; its pause button does nothing. The simulator shows such
+  frames black, so there it uses a view instead, without an X.
+- iPadOS allows one picture-in-picture window at a time: a video in picture in picture replaces the overlay.
+- App Review may object to picture in picture for something that is not a video. Internal TestFlight testers
+  need no review.
+- Windows below 600 pt wide (Slide Over) show the mini view: the same numbers as the overlay, no controls.
+- Overlay and mini view are calm on purpose (`src/core/glance.ts`), the ride screen keeps the live values:
+  - Watts show the **target** while 3-s power is within ±5 % (at least ±10 W) of it. After 5 s outside, the real
+    power appears in yellow with ↓ or ↑, updated every 2 s, until 2 s back on target.
+  - Heart rate updates every 5 s; the zone is a coloured stripe.
+  - Time in minutes; below one minute left in steps of 10 s, the last 10 s one by one.
+- No Bluetooth state restoration: if iOS kills the app, the ride ends there and is
+  recovered from the stored samples on the next start.
 
 ## Devices (Bluetooth only)
 
@@ -104,7 +134,7 @@ The workout ends automatically after the last block.
 
 ### Ramp test
 Own mode (`mode = 'ramp'`), started from Home or the top of Workouts; logic in
-`engine/rampTest.ts`, coach in `engine/coach.ts`.
+`src/core/engine/rampTest.ts`, coach in `src/core/engine/coach.ts`.
 
 - Before the start the rider enters their FTP (default: the stored one) — it only sets how hard
   the coach pushes; it is not saved.
@@ -186,7 +216,8 @@ violet accent, Archivo.
 
 ## Data (SQLite via built-in `node:sqlite`, no native module)
 
-Stored in the Electron `userData` directory.
+Stored in the Electron `userData` directory; on the iPad in the app's Application Support directory
+(system SQLite, same schema and migrations).
 
 ```
 workouts   id, name, power_unit ('watts'|'ftp'), category, blocks_json, created_at, updated_at
@@ -196,7 +227,7 @@ rides      id, started_at, ended_at, mode, workout_id, workout_name, ftp,
            duration_s, avg_power, max_power, avg_hr, max_hr, avg_cadence, kj
 samples    ride_id, t_s, power, target_power, cadence, hr, speed
 ride_bests ride_id, duration_s (5|60|300|1200), watts
-settings   key, value   (maxHr, ftp, ftpRecords, voiceCoach, device.*)
+settings   key, value   (maxHr, ftp, ftpRecords, voiceCoach, overlay, device.*)
 ```
 
 Migrations via `PRAGMA user_version` (v1 example workout, v2 units/categories/bests +

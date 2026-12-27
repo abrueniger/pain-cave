@@ -2,8 +2,8 @@
 import { achievements, gains } from '../../shared/gamification'
 import { LIBRARY } from '../../shared/library'
 import { overview, prs, rideAgg } from '../../shared/stats'
-import { parseZwo } from '../../shared/zwo'
 import { DEFAULT_MAX_HR, type Api, type RideSummary, type Sample, type Workout, type WorkoutInput } from '../../shared/types'
+import { importZwoFiles } from './importZwo'
 
 const now = () => new Date().toISOString()
 const clone = <T>(v: T): T => structuredClone(v)
@@ -42,15 +42,6 @@ const aggs = () => {
   return [...rides.values()].map(r => rideAgg(r.ride, r.samples, maxHr))
 }
 
-// Browser stand-in for the native dialog: a hidden file input
-const pickFiles = () =>
-  new Promise<File[]>(resolve => {
-    const input = Object.assign(document.createElement('input'), { type: 'file', multiple: true, accept: '.zwo' })
-    input.onchange = () => resolve([...(input.files ?? [])])
-    input.oncancel = () => resolve([])
-    input.click()
-  })
-
 export const mockApi: Api = {
   workouts: {
     list: async () => clone([...workouts.values()].sort((a, b) => a.name.localeCompare(b.name))),
@@ -59,17 +50,7 @@ export const mockApi: Api = {
     async delete(id) {
       workouts.delete(id)
     },
-    async importZwo() {
-      const result = { imported: [] as Workout[], errors: [] as { file: string; message: string }[] }
-      for (const f of await pickFiles()) {
-        try {
-          result.imported.push(save(parseZwo(await f.text(), f.name)))
-        } catch (err) {
-          result.errors.push({ file: f.name, message: err instanceof Error ? err.message : String(err) })
-        }
-      }
-      return result
-    }
+    importZwo: () => importZwoFiles(async w => save(w))
   },
   rides: {
     async start(r) {

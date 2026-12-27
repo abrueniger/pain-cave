@@ -1,7 +1,7 @@
 // Pure block-list edits for the workout builder. Every function returns a new array.
 import { blockDurationS } from '../../../shared/blocks'
 import { FREE_RIDE_START_WATTS, LIMITS, type Block, type PowerUnit } from '../../../shared/types'
-import { workoutDurationS } from '../engine/plan'
+import { workoutDurationS } from '../../../core/engine/plan'
 import { formatDuration, parseDuration } from '../format'
 
 /** Valid power range per unit (% = % of FTP). */

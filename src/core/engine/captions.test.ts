@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import doc from '../../../../tools/voice/lines.json'
+import doc from '../../../tools/voice/lines.json'
 import { captionParts } from './captions'
 
 const plain = (raw: string) => captionParts(raw).map((p) => (p.em ? `*${p.text}*` : p.text)).join('')

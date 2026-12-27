@@ -1,6 +1,6 @@
 // Mini workout profile (plan only, no axes) as SVG. Used in lists and on Home.
 import type { Block, PowerUnit } from '../../../shared/types'
-import { resolvePlan, workoutDurationS } from '../engine/plan'
+import { resolvePlan, workoutDurationS } from '../../../core/engine/plan'
 import { useFtp } from '../ftp'
 
 export function ProfileThumb({ blocks: raw, unit = 'watts', width = 240, height = 52 }: { blocks: Block[]; unit?: PowerUnit; width?: number; height?: number }) {

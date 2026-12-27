@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Sample } from '../../../shared/types'
+import type { Sample } from '../../shared/types'
 import {
   RAMP, bestAverage, cooldownDone, createRamp, endRamp, failInS, graceAfterResume, rampBlocks, rampTarget, skipWarmup, stepIndexAt, tickRamp
 } from './rampTest'

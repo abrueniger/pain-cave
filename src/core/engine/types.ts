@@ -1,5 +1,5 @@
 // Contract between the ride engine and the UI.
-import type { Block, RampResult, RideMode, RideStats, Sample } from '../../../shared/types'
+import type { Block, RampResult, RideMode, RideStats, Sample } from '../../shared/types'
 import type { RampPhase } from './rampTest'
 
 export type RideState = 'ready' | 'running' | 'paused' | 'autoPaused' | 'finished'

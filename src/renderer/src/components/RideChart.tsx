@@ -3,7 +3,7 @@ import uPlot from 'uplot'
 import 'uplot/dist/uPlot.min.css'
 import './ride.css'
 import { LIMITS, type Block, type Sample } from '../../../shared/types'
-import { planTargetAt, workoutDurationS, type ResolvedBlock } from '../engine'
+import { planTargetAt, workoutDurationS, type ResolvedBlock } from '../../../core/engine'
 import { formatDuration } from '../format'
 
 export interface RideChartProps {

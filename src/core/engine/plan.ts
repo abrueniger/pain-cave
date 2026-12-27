@@ -1,5 +1,5 @@
-import { blockDurationS, resolveBlocks } from '../../../shared/blocks'
-import type { Block, Workout } from '../../../shared/types'
+import { blockDurationS, resolveBlocks } from '../../shared/blocks'
+import type { Block, Workout } from '../../shared/types'
 import type { BlockPosition, ResolvedBlock } from './types'
 
 /** A workout's blocks as a ride uses them (absolute watts, intervals expanded). */

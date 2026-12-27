@@ -1,12 +1,14 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, type OpenDialogOptions } from 'electron'
 import { readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { openDb } from './db'
+import { DatabaseSync } from 'node:sqlite'
+import { openStore } from '../core/db'
 import { parseZwo } from '../shared/zwo'
 import type { BluetoothCandidate, Workout } from '../shared/types'
 
 app.whenReady().then(() => {
-  const db = openDb(join(app.getPath('userData'), 'paincave.db'))
+  const dbPath = join(app.getPath('userData'), 'paincave.db')
+  const db = openStore(new DatabaseSync(dbPath), dbPath)
   for (const group of ['workouts', 'rides', 'stats', 'achievements', 'settings'] as const) {
     for (const [name, fn] of Object.entries(db[group])) {
       ipcMain.handle(`${group}:${name}`, (_e, ...args) => (fn as (...a: unknown[]) => unknown)(...args))

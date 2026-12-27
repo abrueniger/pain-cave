@@ -12,7 +12,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "build:mac": "electron-vite build && electron-builder --mac --arm64",
-    "build:win": "electron-vite build && electron-builder --win"
+    "build:win": "electron-vite build && electron-builder --win",
+    "build:ios": "vite build -c vite.ios.config.ts --mode web && vite build -c vite.ios.config.ts --mode core",
+    "ios": "npm run build:ios && open ios/PainCave.xcodeproj"
   },
   "build": {
     "appId": "ch.brueniger.paincave",

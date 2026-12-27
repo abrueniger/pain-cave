@@ -1,0 +1,27 @@
+/* Small window (components/MiniRide). Sizes follow the window: Slide Over can be resized. */
+.mini {
+  position: fixed; inset: 0; z-index: 60; background: var(--bg); container-type: size;
+  display: grid; grid-template-rows: 1fr auto; gap: 8px;
+  padding: calc(8px + var(--inset-top, 0px)) 8px 8px;
+}
+.mini-main {
+  min-height: 0; display: flex; align-items: baseline; justify-content: center; align-content: center; flex-wrap: wrap; gap: 0 2cqw;
+  border-radius: var(--r-tile); background: var(--surface); border: 1px solid var(--border); border-left: 10px solid var(--surface-3);
+  color: var(--text-2);
+}
+.mini-main.z1 { border-left-color: var(--z1); }
+.mini-main.z2 { border-left-color: var(--z2); }
+.mini-main.z3 { border-left-color: var(--z3); }
+.mini-main.z4 { border-left-color: var(--z4); }
+.mini-main.z5 { border-left-color: var(--z5); }
+.mini-main .num { font-size: min(38cqw, 50cqh); line-height: 1; letter-spacing: -0.02em; }
+.mini-main .unit { margin-left: 0; font-size: max(18px, min(8cqw, 7cqh)); }
+.mini-main.off .num { color: var(--warn); }
+.mini-main .arrow { font-size: 0.45em; vertical-align: 0.35em; }
+.mini-foot { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 8px; font-size: 22px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.mini-foot .stale { opacity: 0.5; }
+.mini-foot.warn, .mini-foot.bad { justify-content: center; font-weight: 700; border-radius: var(--r-md); }
+.mini-foot.warn { background: var(--surface-3); color: var(--text); }
+.mini-foot.bad { background: var(--danger-fill); color: #fff; }
+.mini.mini-note { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; text-align: center; color: var(--text-2); }
+.mini.mini-note strong { font-size: 22px; line-height: 28px; color: var(--text); }

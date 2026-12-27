@@ -1,31 +1,46 @@
 import { api } from '../api'
 import type { StoredDevice } from '../../../shared/types'
-import { createEmitter } from './emitter'
-import { parseBikeData, parseHr, parseRide, pressedShifts } from './parsers'
-import type { DeviceKind, DeviceManager } from './types'
+import { createEmitter } from '../../../core/devices/emitter'
+import { SERVICE, ZWIFT, createProtocol, type Gatt } from '../../../core/devices/protocol'
+import type { DeviceKind, DeviceManager } from '../../../core/devices/types'
 
 const KINDS: DeviceKind[] = ['trainer', 'controller', 'hr']
-const ride = (n: number) => `0000000${n}-19ca-4651-86e5-fa29dcdd09d1`
 const OPTIONS: Record<DeviceKind, RequestDeviceOptions> = {
-  trainer: { filters: [{ services: [0x1826] }] },
+  trainer: { filters: [{ services: [SERVICE.ftms] }] },
   controller: {
     // left controller only, it relays the right one's buttons
     filters: [
-      { manufacturerData: [{ companyIdentifier: 0x094a, dataPrefix: new Uint8Array([0x08]) }] },
+      { manufacturerData: [{ companyIdentifier: ZWIFT.company, dataPrefix: new Uint8Array([ZWIFT.left]) }] },
       { name: 'Zwift Ride' }
     ],
-    optionalServices: [0xfc82, ride(1), 'battery_service']
+    optionalServices: [SERVICE.ride, SERVICE.rideOld, 'battery_service']
   },
-  hr: { filters: [{ services: ['heart_rate'] }] }
+  hr: { filters: [{ services: [SERVICE.hr] }] }
 }
 const SEARCH_TIMEOUT_MS = 15000
 const RETRY_MS = 20000
 const RETRY_MAX_MS = 60000 // back off to 1 min while a stored device stays away (scanning competes with live connections)
-const FIRMWARE_HINT =
-  'Zwift Ride service not found. Controller firmware newer than 1.2.0 hides it – do not update the firmware.'
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
-const value = (e: Event) => (e.target as BluetoothRemoteGATTCharacteristic).value!
+
+const webGatt = (server: BluetoothRemoteGATTServer): Gatt => ({
+  async service(uuid) {
+    const svc = await server.getPrimaryService(uuid)
+    return {
+      async characteristic(id) {
+        const c = await svc.getCharacteristic(id)
+        return {
+          async subscribe(cb) {
+            c.oncharacteristicvaluechanged = (e) => cb((e.target as BluetoothRemoteGATTCharacteristic).value!)
+            await c.startNotifications()
+          },
+          write: (b) => c.writeValueWithResponse(b as BufferSource),
+          writeFast: (b) => c.writeValueWithoutResponse(b as BufferSource)
+        }
+      }
+    }
+  }
+})
 
 /**
  * Electron only reports a chooser (select-bluetooth-device) once a device shows up, so a chooser
@@ -99,96 +114,7 @@ export function createBluetoothManager(): DeviceManager {
     })
   }
 
-  // --- trainer (FTMS)
-  let cp: BluetoothRemoteGATTCharacteristic | null = null
-  let cpChain = Promise.resolve()
-  let ack: (() => void) | null = null
-  let ackOp = -1
-  let target: number | null = null
-  let released = false
-  let started = false
-
-  // control point writes one at a time, each waits for its indication
-  function control(bytes: number[]) {
-    cpChain = cpChain
-      .then(async () => {
-        if (!cp) return
-        const acked = new Promise<void>(res => {
-          ack = res
-          setTimeout(res, 3000)
-        })
-        ackOp = bytes[0]
-        await cp.writeValueWithResponse(new Uint8Array(bytes))
-        await acked
-      })
-      .catch(e => console.warn('FTMS control point', bytes, e))
-    return cpChain
-  }
-
-  async function setTargetPower(watts: number) {
-    target = watts
-    released = false
-    if (!cp) return // sent on (re)connect
-    if (!started) {
-      started = true
-      await control([0x07])
-    }
-    const w = Math.round(watts)
-    await control([0x05, w & 0xff, (w >> 8) & 0xff])
-  }
-
-  async function setupTrainer(server: BluetoothRemoteGATTServer) {
-    const svc = await server.getPrimaryService(0x1826)
-    const c = await svc.getCharacteristic(0x2ad9)
-    const data = await svc.getCharacteristic(0x2ad2)
-    c.oncharacteristicvaluechanged = e => {
-      const v = value(e)
-      if (v.getUint8(0) !== 0x80 || v.getUint8(1) !== ackOp) return
-      if (v.getUint8(2) !== 1) console.warn('FTMS opcode', ackOp, 'result', v.getUint8(2))
-      ack?.()
-    }
-    data.oncharacteristicvaluechanged = e => ev.emit('trainer', parseBikeData(value(e)))
-    await c.startNotifications()
-    await data.startNotifications()
-    cp = c
-    started = false
-    await control([0x00])
-    if (target !== null && !released) await setTargetPower(target)
-  }
-
-  // --- controller (Zwift Ride)
-  let held = 0
-
-  async function setupController(server: BluetoothRemoteGATTServer) {
-    const svc = await server
-      .getPrimaryService(0xfc82)
-      .catch(() => server.getPrimaryService(ride(1)))
-      .catch(() => {
-        throw new Error(FIRMWARE_HINT)
-      })
-    const events = await svc.getCharacteristic(ride(2))
-    const cmd = await svc.getCharacteristic(ride(3))
-    const sync = await svc.getCharacteristic(ride(4))
-    held = 0
-    events.oncharacteristicvaluechanged = e => {
-      const s = parseRide(value(e))
-      if (s?.buttons == null) return
-      for (const shift of pressedShifts(held, s.buttons)) ev.emit('shift', shift)
-      held = s.buttons
-    }
-    await events.startNotifications()
-    await sync.startNotifications()
-    await cmd.writeValueWithoutResponse(new TextEncoder().encode('RideOn'))
-  }
-
-  // --- heart rate
-  async function setupHr(server: BluetoothRemoteGATTServer) {
-    const c = await (await server.getPrimaryService('heart_rate')).getCharacteristic('heart_rate_measurement')
-    c.oncharacteristicvaluechanged = e => ev.emit('hr', parseHr(value(e)))
-    await c.startNotifications()
-  }
-
-  const setup = { trainer: setupTrainer, controller: setupController, hr: setupHr }
+  const protocol = createProtocol(ev)
 
   // --- connection handling
   const name = (kind: DeviceKind) => devs[kind]?.name ?? stored[kind]?.name ?? null
@@ -198,8 +124,7 @@ export function createBluetoothManager(): DeviceManager {
     devs[kind] = device
     device.ongattserverdisconnected = () => {
       if (devs[kind] !== device || busy.has(kind)) return
-      if (kind === 'trainer') cp = null
-      if (kind === 'controller') held = 0
+      protocol.lost(kind)
       use(kind, device, 6).catch(e => console.warn('reconnect', kind, e))
     }
     busy.add(kind)
@@ -207,7 +132,7 @@ export function createBluetoothManager(): DeviceManager {
     try {
       for (let n = 1; devs[kind] === device; n++) {
         try {
-          await setup[kind](await device.gatt!.connect())
+          await protocol.setup[kind](webGatt(await device.gatt!.connect()))
           ev.setStatus(kind, 'connected', name(kind))
           return
         } catch (e) {
@@ -343,18 +268,13 @@ export function createBluetoothManager(): DeviceManager {
       const d = devs[kind]
       stored[kind] = undefined
       devs[kind] = undefined
-      if (kind === 'trainer') cp = null
+      protocol.lost(kind)
       d?.gatt?.disconnect()
       ev.setStatus(kind, 'none', null)
       await api.settings.set(`device.${kind}`, '')
     },
 
-    setTargetPower,
-
-    async release() {
-      released = true
-      started = false
-      await control([0x08, 0x02])
-    }
+    setTargetPower: protocol.setTargetPower,
+    release: protocol.release
   }
 }

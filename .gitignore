@@ -1,3 +1,7 @@
 node_modules/
 out/
 dist/
+ios/Signing.xcconfig
+ios/build/
+xcuserdata/
+.DS_Store

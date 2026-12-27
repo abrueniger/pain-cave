@@ -5,7 +5,7 @@ import { IconAlert, IconCopy, IconEdit, IconInfo, IconPlay, IconPlus, IconTrash,
 import { ProfileThumb } from '../components/ProfileThumb'
 import type { Nav } from '../route'
 import { workoutMeta } from './builder'
-import { RAMP, rampPreview } from '../engine/rampTest'
+import { RAMP, rampPreview } from '../../../core/engine/rampTest'
 import './workouts.css'
 
 const CATEGORIES: WorkoutCategory[] = ['Recovery', 'Endurance', 'Tempo', 'Sweet spot', 'Threshold', 'VO2max', 'Anaerobic', 'Test']

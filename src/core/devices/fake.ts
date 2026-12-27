@@ -3,8 +3,8 @@ import type { DeviceKind, DeviceManager } from './types'
 
 const NAMES: Record<DeviceKind, string> = { trainer: 'Fake KICKR', controller: 'Fake Zwift Ride', hr: 'Fake HR' }
 
-/** Simulated devices (PAINCAVE_FAKE=1). F8 toggles pedaling, F9 toggles grinding (~45 rpm, a failing ramp test). */
-export function createFakeManager(): DeviceManager {
+/** Simulated devices (PAINCAVE_FAKE=1, or -fake on iOS). Grinding = ~45 rpm, a failing ramp test. */
+export function createFakeManager(tickMs = 1000): DeviceManager & { togglePedaling(): void; toggleGrinding(): void } {
   const ev = createEmitter()
   const noise = (n: number) => (Math.random() * 2 - 1) * n
   let target = 0
@@ -22,11 +22,6 @@ export function createFakeManager(): DeviceManager {
       }, 500)
     )
 
-  window.addEventListener('keydown', e => {
-    if (e.key === 'F8') pedaling = !pedaling
-    if (e.key === 'F9') grinding = !grinding
-  })
-
   setInterval(() => {
     // Like the real trainer: released (no ERG) still reports cadence and a little power while pedaling
     const goal = released ? 30 : target
@@ -41,7 +36,7 @@ export function createFakeManager(): DeviceManager {
     }
     hr += (60 + 0.4 * power - hr) * 0.05
     if (ev.status('hr').status === 'connected') ev.emit('hr', Math.round(hr + noise(1)))
-  }, Number(new URLSearchParams(location.search).get('tick')) || 1000) // ?tick= fast-forwards rides (see RideScreen)
+  }, tickMs)
 
   return {
     status: ev.status,
@@ -58,6 +53,12 @@ export function createFakeManager(): DeviceManager {
     },
     async release() {
       released = true
+    },
+    togglePedaling() {
+      pedaling = !pedaling
+    },
+    toggleGrinding() {
+      grinding = !grinding
     }
   }
 }

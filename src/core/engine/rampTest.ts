@@ -1,6 +1,6 @@
 // Ramp test (Zwift protocol): warm-up, open-ended 1-min steps, failure detection, cool-down.
 // Pure state + per-second tick; the ride controller owns time, devices and storage.
-import type { Block, RampResult, Sample } from '../../../shared/types'
+import type { Block, RampResult, Sample } from '../../shared/types'
 import type { ResolvedBlock } from './types'
 
 export const RAMP = {

@@ -13,5 +13,5 @@
     "resolveJsonModule": true,
     "types": ["node", "web-bluetooth", "vite/client"]
   },
-  "include": ["src/**/*", "electron.vite.config.ts"]
+  "include": ["src/**/*", "electron.vite.config.ts", "vite.ios.config.ts"]
 }

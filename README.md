@@ -43,6 +43,16 @@ you what's coming next, and a history that shows whether you're getting fitter.
 - **Auto-pause** when you stop pedaling, **keeps the display awake**, reconnects dropped devices,
   and never loses a ride — samples are written every few seconds.
 
+**iPad**
+- The same app for iPadOS 26: same workouts, ramp test, coach, history and achievements.
+- **Watch a video while you ride** — the ride keeps recording and holding your watts in the background,
+  and beeps and the coach play over the video's sound.
+- Switch to another app during a ride and a **small floating window** opens by itself: watts, heart rate with
+  its zone, and time. It stays calm while you hold the target and turns yellow when you don't. Drag it to any corner, pinch it smaller, tap it and then the X to hide
+  it until the next switch, or turn it off in Settings. The ride goes on either way.
+- iPadOS shows only one such window at a time, so watch the video in its own app, not in picture in picture.
+- Or put PainCave itself in a **Slide Over** window: it shrinks to the same numbers.
+
 **Workouts**
 - **Builder** with steady, ramp and **interval** blocks, drag & drop (hold ⌥/Alt to copy),
   live profile preview, in **watts or % FTP**.
@@ -110,15 +120,25 @@ npm test           # vitest
 npm run typecheck
 npm run build:mac  # on a Mac → dist/PainCave-<version>-arm64.dmg
 npm run build:win  # → dist/win-unpacked/PainCave.exe
+npm run ios        # on a Mac → builds the web parts and opens the Xcode project
 ```
 
 - **Stack:** Electron + React + TypeScript, Web Bluetooth, uPlot, SQLite via the built-in
   `node:sqlite` (no native modules).
-- **CI:** every push runs typecheck + tests and builds the macOS app
+- **One codebase:** `src/core/` holds everything both apps share — ride engine, Bluetooth protocol,
+  database, coach. Electron runs it in the renderer and main process; on the iPad it runs in
+  JavaScriptCore inside the native shell (`ios/`, glue in `src/ios/`), because iOS suspends web views in
+  the background. The React UI is the same; on the iPad it only displays.
+- **CI:** every push runs typecheck + tests and builds the macOS app and the iPad app (simulator)
   ([Actions](https://github.com/abrueniger/pain-cave/actions/workflows/ci.yml)).
 - **Releasing:** bump `version` in `package.json`, then push a matching tag —
   `git tag v0.2.0 && git push origin v0.2.0` — and the
   [release workflow](.github/workflows/release.yml) publishes the macOS dmg and the Windows zip.
+- **iPad build:** needs Xcode 26. Put your team in `ios/Signing.xcconfig` (git-ignored):
+  `DEVELOPMENT_TEAM = XXXXXXXXXX`. The simulator has no Bluetooth: add the launch argument `-fake`
+  for simulated devices (and `-tick 100` for 10× speed). After changing TypeScript run
+  `npm run build:ios` again. For TestFlight: *Product → Archive* in Xcode, then *Distribute App*
+  (requires the Apple Developer Program). The version comes from `package.json`.
 - **Docs:** [spec and verified hardware protocol](docs/spec.md) ·
   [design system](docs/design.md) · [gamification](docs/design-gamification.md).
   The `spike/` folder holds the Python/bleak scripts used to reverse-check the protocols.

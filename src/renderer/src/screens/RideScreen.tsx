@@ -2,21 +2,21 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import '../components/ride.css'
 import { api } from '../api'
 import { devices, type DeviceKind } from '../devices'
-import { createRideController, hrZone, workoutDurationS, type ResolvedBlock, type RideController, type RideView } from '../engine'
-import { DEFAULT_MAX_HR, LIMITS, type RideMode, type RideSummary, type Sample } from '../../../shared/types'
-import { createCoach, type CoachHistory } from '../engine/coach'
-import { RAMP } from '../engine/rampTest'
-import { say, setVoiceEnabled, stopVoice } from '../voice'
-import { loadFtp, validFtp } from '../ftp'
+import { hrZone, workoutDurationS, type ResolvedBlock, type RideView } from '../../../core/engine'
+import { LIMITS, type RideMode, type RideSummary, type Sample } from '../../../shared/types'
+import { RAMP } from '../../../core/engine/rampTest'
+import { openRide } from '../ride'
+import type { RideSession } from '../../../core/session'
+import { validFtp } from '../ftp'
 import type { Nav } from '../route'
 import { formatDuration } from '../format'
 import { DeviceDots } from '../components/DeviceDots'
 import { RideChart } from '../components/RideChart'
 import { ConfirmButton, IconCheck, RideReport } from '../components/RideReport'
 import { TopBar } from '../components/TopBar'
+import { MiniRide, useMini } from '../components/MiniRide'
 import { IconAlert, IconPause, IconPlay, IconStop } from '../components/icons'
 import { RampResultCard } from '../components/RampResultCard'
-import { beep } from '../components/beep'
 
 const NONE = '—'
 const watts = (b: ResolvedBlock) => (b.type === 'steady' ? `${b.watts} W` : `${b.startWatts}→${b.endWatts} W`)
@@ -103,66 +103,37 @@ function Centre({ view }: { view: RideView }) {
   )
 }
 
-/** Peaks of earlier ramp tests, for the coach's "further than last time" / "new record" moments. */
-async function rampHistory(): Promise<CoachHistory> {
-  const peaks = (await api.rides.list()).filter((r) => r.mode === 'ramp' && r.ramp).map((r) => r.ramp!.peakW) // newest first
-  return { lastPeakW: peaks[0] ?? null, bestPeakW: peaks.length ? Math.max(...peaks) : null }
-}
-
-/** ?tick=100 in the fake-device mode fast-forwards a ride (1 s of ride time every 100 ms) for testing. */
-const tickMs = () => {
-  const t = Number(new URLSearchParams(location.search).get('tick'))
-  return api.fakeDevices && t >= 20 ? t : undefined
-}
-
 export function RideScreen({ nav, mode, workoutId }: { nav: Nav; mode: RideMode; workoutId: number | null }) {
-  const [ctrl, setCtrl] = useState<RideController | null>(null)
+  const [ctrl, setCtrl] = useState<RideSession | null>(null)
   const [view, setView] = useState<RideView | null>(null)
-  const [maxHr, setMaxHr] = useState(DEFAULT_MAX_HR)
   const [report, setReport] = useState<{ ride: RideSummary; samples: Sample[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [confirmEnd, setConfirmEnd] = useState(false)
   const [rampFtp, setRampFtp] = useState('')
-  const coach = useRef<ReturnType<typeof createCoach> | null>(null)
   const [, bump] = useState(0)
+  const mini = useMini()
   const back = () => nav(mode === 'planned' ? { name: 'workouts' } : { name: 'home' })
 
   useEffect(() => devices.on('status', () => bump((n) => n + 1)), [])
 
   useEffect(() => {
-    let c: RideController | null = null
+    let c: RideSession | null = null
     let unsub: (() => void) | null = null
     let cancelled = false
-    async function load() {
-      const hrMax = Number(await api.settings.get('maxHr')) || DEFAULT_MAX_HR
-      const ftp = await loadFtp()
-      const workout = mode === 'planned' && workoutId != null ? await api.workouts.get(workoutId) : null
-      if (mode === 'planned' && !workout) throw new Error('Workout not found')
-      if (mode === 'ramp') {
-        setVoiceEnabled((await api.settings.get('voiceCoach')) !== '0')
-        coach.current = createCoach(await rampHistory())
-        setRampFtp(String(ftp))
-      }
-      if (cancelled) return
-      c = createRideController({ devices, api, mode, workout, maxHr: hrMax, ftp, tickMs: tickMs() })
-      setMaxHr(hrMax)
+    openRide(mode, workoutId).then((session) => {
+      if (cancelled) return session.dispose()
+      c = session
+      setRampFtp(String(c.ftp))
       setCtrl(c)
       setView(c.view())
       unsub = c.subscribe(setView)
-    }
-    load().catch((e) => setError(String(e)))
+    }).catch((e) => setError(String(e)))
     return () => {
       cancelled = true
       unsub?.()
-      if (c && c.view().state !== 'finished') stopVoice() // left mid-ride; after the finish the last words may play out
       c?.dispose()
     }
   }, [mode, workoutId])
-
-  // Ramp test: the coach decides what to say on every update
-  useEffect(() => {
-    if (view?.ramp && coach.current) say(coach.current(view))
-  }, [view])
 
   const finished = view?.state === 'finished'
   const rideId = view?.rideId ?? null
@@ -192,10 +163,10 @@ export function RideScreen({ nav, mode, workoutId }: { nav: Nav; mode: RideMode;
     return () => window.removeEventListener('keydown', onKey)
   }, [ctrl])
 
-  // Keep the display awake while riding (laptop would dim/lock without input)
+  // Keep the display awake while riding (laptop would dim/lock without input). On iOS the native app does it.
   const riding = view != null && view.state !== 'ready' && view.state !== 'finished'
   useEffect(() => {
-    if (!riding) return
+    if (!riding || api.platform === 'ios') return
     let lock: WakeLockSentinel | null = null
     const take = () => navigator.wakeLock?.request('screen').then((l) => (lock = l)).catch((e) => console.warn('wake lock', e))
     const onVisible = () => document.visibilityState === 'visible' && take()
@@ -206,18 +177,6 @@ export function RideScreen({ nav, mode, workoutId }: { nav: Nav; mode: RideMode;
       lock?.release().catch(() => {})
     }
   }, [riding])
-
-  // Block-change cue: short beeps 3-2-1 before the next block, a high beep when it starts
-  const cue = useRef({ key: '', index: -1 })
-  useEffect(() => {
-    const b = view?.state === 'running' ? view.block : null
-    if (!b) return
-    if (cue.current.index !== -1 && b.index !== cue.current.index) beep(1320, 260)
-    cue.current.index = b.index
-    const key = `${b.index}:${b.remainingS}`
-    if (b.next && b.remainingS <= 3 && cue.current.key !== key) beep(880, 120)
-    cue.current.key = key
-  }, [view])
 
   // last known values, shown dimmed while a device reconnects mid-ride
   const last = useRef<{ power: number | null; cadence: number | null; hr: number | null }>({ power: null, cadence: null, hr: null })
@@ -231,10 +190,10 @@ export function RideScreen({ nav, mode, workoutId }: { nav: Nav; mode: RideMode;
     )
   }
   if (!ctrl || !view) return <main className="page" />
+  if (mini) return <MiniRide view={view} maxHr={ctrl.maxHr} />
 
   if (finished) {
     const discard = async () => {
-      stopVoice()
       await ctrl.discard()
       nav({ name: 'home' })
     }
@@ -260,6 +219,7 @@ export function RideScreen({ nav, mode, workoutId }: { nav: Nav; mode: RideMode;
   }
 
   const { state, stats } = view
+  const { maxHr } = ctrl
   const active = state !== 'ready'
   const pausedState = state === 'paused' || state === 'autoPaused'
   const planned = view.mode === 'planned'
@@ -335,7 +295,7 @@ export function RideScreen({ nav, mode, workoutId }: { nav: Nav; mode: RideMode;
             <div className="pb-text">
               <strong>{state === 'autoPaused' ? 'Paused – start pedaling to resume' : 'Paused'}</strong>
               <span>
-                {state === 'autoPaused' ? 'Auto-paused after 15 s without cadence' : 'Press Resume or Space to continue'}
+                {state === 'autoPaused' ? 'Auto-paused after 15 s without cadence' : api.platform === 'ios' ? 'Press Resume to continue' : 'Press Resume or Space to continue'}
                 {' · clock stopped · trainer at minimum'}
               </span>
             </div>

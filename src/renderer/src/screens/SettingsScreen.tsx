@@ -4,7 +4,7 @@ import { api } from '../api'
 import { devices, type DeviceKind } from '../devices'
 import { IconBluetooth, IconController, IconHeart, IconInfo, IconPlay, IconTrainer, IconX } from '../components/icons'
 import { setFtp, useFtp, validFtp } from '../ftp'
-import { say, setVoiceEnabled } from '../voice'
+import { voice } from '../voice'
 import type { Nav } from '../route'
 import { FtpSuggestion } from './ProgressScreen'
 import './devices.css'
@@ -18,7 +18,9 @@ const SLOTS = {
   },
   controller: {
     title: 'Zwift Ride controller', Icon: IconController, required: false, what: 'Zwift Ride controllers', type: 'Controller', pairTitle: 'Pair Zwift Ride controller',
-    hint: 'Pair the left controller — it relays the right one. Without it, use ↑ ↓ on the keyboard.',
+    hint: api.platform === 'ios'
+      ? 'Pair the left controller — it relays the right one. Its shifters change the watts.'
+      : 'Pair the left controller — it relays the right one. Without it, use ↑ ↓ on the keyboard.',
     pick: 'Pick the left controller from the list.',
     tip: 'Not listed? Press a button on the left controller to wake it, and close Zwift and Zwift Companion.'
   },
@@ -80,7 +82,7 @@ function VoiceCard() {
   }, [])
   const toggle = (v: boolean) => {
     setOn(v)
-    setVoiceEnabled(v)
+    voice.setEnabled(v)
     api.settings.set('voiceCoach', v ? '1' : '0')
   }
   return (
@@ -94,8 +96,35 @@ function VoiceCard() {
           <input type="checkbox" checked={on ?? true} disabled={on == null} onChange={(e) => toggle(e.target.checked)} />
           Coach voice during the ramp test
         </label>
-        <button disabled={!on} onClick={() => say([{ id: 'warmup-welcome', urgent: true }])}><IconPlay />Play sample</button>
+        <button disabled={!on} onClick={() => voice.say([{ id: 'warmup-welcome', urgent: true }])}><IconPlay />Play sample</button>
         <p className="small muted">Voice generated locally with Fish Audio S2 Pro (Fish Audio Research License, non-commercial). Built with Fish Audio.</p>
+      </div>
+    </section>
+  )
+}
+
+/** iPad: the floating window that opens when the rider leaves the app during a ride ('overlay' = '0' is off). */
+function OverlayCard() {
+  const [on, setOn] = useState<boolean | null>(null)
+  useEffect(() => {
+    api.settings.get('overlay').then((v) => setOn(v !== '0'))
+  }, [])
+  const toggle = (v: boolean) => {
+    setOn(v)
+    api.settings.set('overlay', v ? '1' : '0')
+  }
+  return (
+    <section className="card zones-card">
+      <div className="zones-left">
+        <h2>Floating window</h2>
+        <p className="small muted">Watts, heart rate and time on top of other apps.</p>
+      </div>
+      <div className="voice-right">
+        <label className="check">
+          <input type="checkbox" checked={on ?? true} disabled={on == null} onChange={(e) => toggle(e.target.checked)} />
+          Show when I switch apps during a ride
+        </label>
+        <p className="small muted">The ride keeps going in the background either way.</p>
       </div>
     </section>
   )
@@ -277,6 +306,7 @@ export function SettingsScreen(_: { nav: Nav }) {
 
       <FtpCard />
       <VoiceCard />
+      {api.platform === 'ios' && <OverlayCard />}
 
       {dialogOpen && slot && (
         <div className="backdrop">

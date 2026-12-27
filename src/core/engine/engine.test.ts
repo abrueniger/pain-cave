@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Api, Block, PowerUnit, Sample, Workout } from '../../../shared/types'
+import type { Api, Block, PowerUnit, Sample, Workout } from '../../shared/types'
 import type { DeviceEvents, DeviceManager, TrainerData } from '../devices/types'
 import { blockAt, createRideController, hrZone, planTargetAt, type ResolvedBlock } from './index'
 
@@ -132,6 +132,31 @@ describe('ride controller', () => {
     await ride(2)
     await ride(16, { cadence: 0, power: 0 })
     expect(ctrl.view().state).toBe('autoPaused')
+  })
+
+  it('catches up on seconds missed while the timers were suspended', async () => {
+    const { ctrl, ride, pedal, stored, lastSent } = setup('planned')
+    await ctrl.start()
+    await ride(5)
+    vi.setSystemTime(Date.now() + 8000) // timers frozen for 8 s, then the trainer wakes the app
+    pedal({ power: 111 })
+    expect(ctrl.view()).toMatchObject({ elapsedS: 13, block: { index: 1 } })
+    expect(lastSent()).toBe(130)
+    await ctrl.end()
+    expect(stored.map((s) => s.tS)).toEqual([...Array(13).keys()])
+    expect(stored.slice(5).map((s) => s.power)).toEqual([200, null, null, null, null, null, null, null]) // a reading counts for 3 s
+  })
+
+  it('a long gap without the trainer auto-pauses after 15 s instead of counting on', async () => {
+    const { ctrl, ride, pedal } = setup('free')
+    await ctrl.start()
+    await ride(5)
+    vi.setSystemTime(Date.now() + 600_000)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(ctrl.view().state).toBe('autoPaused')
+    expect(ctrl.view().elapsedS).toBeLessThanOrEqual(20)
+    pedal()
+    expect(ctrl.view().state).toBe('running')
   })
 
   it('manual pause is not ended by pedaling, only by resume()', async () => {

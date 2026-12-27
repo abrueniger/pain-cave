@@ -1,5 +1,5 @@
-import { FREE_RIDE_START_WATTS, LIMITS } from '../../../shared/types'
-import type { Api, RideMode, RideStats, Sample, Workout } from '../../../shared/types'
+import { FREE_RIDE_START_WATTS, LIMITS } from '../../shared/types'
+import type { Api, RideMode, RideStats, Sample, Workout } from '../../shared/types'
 import type { DeviceManager, Shift, TrainerData } from '../devices/types'
 import { blockAt, planTargetAt, resolvePlan, workoutDurationS } from './plan'
 import {
@@ -39,7 +39,7 @@ export function rideStats(samples: Sample[], durationS: number): RideStats {
 
 export function createRideController(opts: {
   devices: DeviceManager
-  api: Api
+  api: Pick<Api, 'rides'>
   mode: RideMode
   workout: Workout | null // required when mode === 'planned'
   maxHr: number
@@ -67,7 +67,9 @@ export function createRideController(opts: {
   const samples: Sample[] = []
   let pending: Sample[] = []
   let flushing: Promise<void> = Promise.resolve()
+  const tickMs = opts.tickMs ?? 1000
   let timer: ReturnType<typeof setInterval> | null = null
+  let nextTickAt = 0
   const subs = new Set<(v: RideView) => void>()
 
   const planNow = () => (ramp ? rampTarget(ramp, elapsedS) : blocks ? planTargetAt(blocks, elapsedS) : null)
@@ -162,49 +164,55 @@ export function createRideController(opts: {
   }
   current = buildView()
 
-  const tick = () => {
-    if (state === 'running') {
-      const now = Date.now()
-      if (pedaled && now - lastPedalAt > AUTO_PAUSE_MS) {
-        state = 'autoPaused'
-        release()
-      } else {
-        const t = freshTrainer(now)
-        const h = hr && now - hr.at < HR_FRESH_MS ? hr.bpm : null
-        const s: Sample = {
-          tS: elapsedS,
-          power: t?.power ?? null,
-          targetPower: target(),
-          cadence: t?.cadence ?? null,
-          hr: h,
-          speed: t?.speedKmh ?? null
-        }
-        samples.push(s)
-        pending.push(s)
-        elapsedS += 1
-        if (pending.length >= FLUSH_EVERY) void flush()
-        if (blocks) {
-          if (elapsedS >= totalS) {
-            void end()
-            return
-          }
-          if (target() !== sent) send(target())
-        }
-        if (ramp) {
-          if (tickRamp(ramp, { tS: elapsedS, fresh: t != null, cadence: t?.cadence ?? null, power3s: power3s(now) })) finishRamp()
-          if (cooldownDone(ramp, elapsedS)) {
-            void end()
-            return
-          }
-          if (target() !== sent) send(target())
-        }
-      }
+  /** One second of ride time, due at `at`. */
+  const step = (at: number) => {
+    if (pedaled && at - lastPedalAt > AUTO_PAUSE_MS) {
+      state = 'autoPaused'
+      release()
+      return
     }
+    const t = freshTrainer(at)
+    const s: Sample = {
+      tS: elapsedS,
+      power: t?.power ?? null,
+      targetPower: target(),
+      cadence: t?.cadence ?? null,
+      hr: hr && at - hr.at < HR_FRESH_MS ? hr.bpm : null,
+      speed: t?.speedKmh ?? null
+    }
+    samples.push(s)
+    pending.push(s)
+    elapsedS += 1
+    if (pending.length >= FLUSH_EVERY) void flush()
+    if (blocks && elapsedS >= totalS) void end()
+    if (ramp) {
+      if (tickRamp(ramp, { tS: elapsedS, fresh: t != null, cadence: t?.cadence ?? null, power3s: power3s(at) })) finishRamp()
+      if (cooldownDone(ramp, elapsedS)) void end()
+    }
+  }
+
+  /**
+   * Runs every second that is due by the wall clock. The timer alone isn't enough: a background app gets
+   * its timers late or not at all, so device data also calls this and missed seconds are caught up.
+   */
+  const advance = () => {
+    if (!timer) return
+    const now = Date.now()
+    if (nextTickAt - now > 2 * tickMs) nextTickAt = now + tickMs // the system clock was set back
+    const due = now + Math.min(20, tickMs / 10) // timers may fire a moment early
+    if (due < nextTickAt) return
+    while (nextTickAt <= due && !ending) {
+      if (state === 'running') step(nextTickAt)
+      nextTickAt += tickMs
+    }
+    if (ending) return // end() emits once the ride is stored
+    if (state === 'running' && (blocks || ramp) && target() !== sent) send(target())
     emit()
   }
 
   const offs = [
     devices.on('trainer', (d) => {
+      advance() // seconds before this reading belong to the old one
       const now = Date.now()
       trainer = { d, at: now }
       powers = powers.filter((p) => now - p.at < TRAINER_FRESH_MS)
@@ -221,6 +229,7 @@ export function createRideController(opts: {
       }
     }),
     devices.on('hr', (bpm) => {
+      advance()
       hr = { bpm, at: Date.now() }
     }),
     devices.on('shift', (s) => ctrl.shift(SHIFT_W[s]))
@@ -265,7 +274,8 @@ export function createRideController(opts: {
       state = 'running'
       lastPedalAt = Date.now()
       send(target())
-      timer = setInterval(tick, opts.tickMs ?? 1000)
+      nextTickAt = Date.now() + tickMs
+      timer = setInterval(advance, tickMs)
       emit()
     },
     pause() {

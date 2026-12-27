@@ -237,6 +237,7 @@ export type SettingKey =
   | 'ftp' // W, default DEFAULT_FTP
   | 'ftpRecords' // JSON FtpRecordEntry[] – appended when the FTP is raised above every earlier value
   | 'voiceCoach' // '0' = ramp test coach voice off; default on
+  | 'overlay' // iPad: '0' = no floating window; default on
   | 'device.trainer' // JSON StoredDevice
   | 'device.controller'
   | 'device.hr'

@@ -1,10 +1,20 @@
-import { DatabaseSync } from 'node:sqlite'
 import { LIBRARY } from '../shared/library'
 import { achievements, gains } from '../shared/gamification'
 import { overview, planFacts, prs, rollingBests, type RideAgg } from '../shared/stats'
 import { DEFAULT_MAX_HR, type FtpRecordEntry, type NewRide, type RideFinishExtra, type RideStats, type RideSummary, type Sample, type SettingKey, type Workout, type WorkoutInput } from '../shared/types'
 
 type Row = Record<string, any>
+
+/** The part of node:sqlite's DatabaseSync the store uses; iOS implements it on the system SQLite (src/ios/sqlite.ts). */
+export interface SqlDb {
+  exec(sql: string): void
+  prepare(sql: string): {
+    run(...params: any[]): { lastInsertRowid: number | bigint }
+    get(...params: any[]): Row | undefined
+    all(...params: any[]): Row[]
+  }
+  close(): void
+}
 
 const toWorkout = (r: Row): Workout => ({
   id: r.id,
@@ -53,8 +63,7 @@ const OLD_RAMP_BLOCKS = [
 
 export const SCHEMA_VERSION = 4 // bump with every migration below
 
-export function openDb(path: string) {
-  const db = new DatabaseSync(path)
+export function openStore(db: SqlDb, path: string) {
   db.exec(`
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS workouts (
@@ -270,4 +279,4 @@ export function openDb(path: string) {
   }
 }
 
-export type Db = ReturnType<typeof openDb>
+export type Db = ReturnType<typeof openStore>

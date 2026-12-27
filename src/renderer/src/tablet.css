@@ -1,0 +1,85 @@
+/* iPad: narrower than the desktop's 1280 px minimum. Loaded last (main.tsx), overrides the screen styles. */
+[data-platform='ios'] { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+[data-platform='ios'] body { -webkit-user-select: none; touch-action: manipulation; overscroll-behavior: none; }
+[data-platform='ios'] input { -webkit-user-select: text; }
+/* window controls sit in the top left corner when the app runs in a window */
+[data-platform='ios'] #root { padding-top: var(--inset-top, 0px); }
+[data-platform='ios'] .appbar, [data-platform='ios'] .ride-bar { padding-left: max(20px, calc(var(--inset-left, 0px) + 12px)); }
+
+/* iPad landscape (1080 pt) */
+@media (max-width: 1240px) {
+  .page, .page.home, .page.bld { padding: 24px; }
+  .page.report { padding: 24px 24px 20px; }
+  .appbar { gap: 16px; padding-right: 20px; }
+  .tabs { gap: 0; }
+  .tab { padding: 0 10px; }
+
+  .ride-bar { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .ride-body { gap: 12px; padding: 12px 12px 8px; }
+  .ride-row { gap: 12px; }
+  .tile { padding: 16px 18px; }
+  .rtile.trio { gap: 10px; }
+  .trio-item + .trio-item { padding-left: 10px; }
+  .trio .num.v { font-size: 32px; }
+  .trio .unit { margin-left: 4px; font-size: 13px; }
+  .trio .tile-label { font-size: 12px; letter-spacing: 0.04em; }
+  .foot-item { padding: 0 22px; }
+  /* the ramp test card is taller than the chart: grow upwards, not over the footer */
+  .start-overlay { align-content: end; padding-bottom: 16px; }
+
+  .report-stats > div { padding: 16px; }
+  .report-stats .num { font-size: 30px; }
+  .earned { gap: 16px; padding: 0 16px; }
+  .earned-bar, .earned-bar.narrow { width: 160px; }
+  .ramp-result { gap: 24px; }
+
+  .zones-card { grid-template-columns: 220px 1fr; gap: 28px; }
+  .h-row { grid-template-columns: 170px minmax(0, 1fr) 92px 92px 92px 92px 24px; gap: 12px; }
+  .bld-grid { grid-template-columns: 32px 24px 224px 112px 1fr 84px; column-gap: 10px; }
+  .bld-name { width: 320px; }
+  .home .free-btns { flex-wrap: nowrap; gap: 8px; }
+  .home .free-btns button { padding: 0 16px; white-space: nowrap; }
+  .ach-level { height: auto; min-height: 252px; }
+  .lvl-pane { width: 380px; padding: 24px; }
+  .lvl-titles { padding: 24px 12px; }
+  .node { width: 96px; }
+  .track-line { left: 48px; right: 48px; }
+  .track-line.fill { width: calc((100% - 96px) * var(--fill)); }
+  .ach-ms { padding: 20px 20px 8px; }
+  .ms-row { grid-template-columns: 168px repeat(5, minmax(0, 1fr)); gap: 10px; height: auto; min-height: 96px; padding: 10px 0; }
+  .ms-cell { gap: 8px; }
+  .ms-cell > svg { width: 36px; height: 36px; }
+}
+
+/* iPad portrait and wide windows */
+@media (max-width: 960px) {
+  .appbar { gap: 8px; }
+  .logo { font-size: 0; gap: 0; }
+  .tab { padding: 0 8px; }
+  .device-pill { padding: 0 10px; gap: 10px; }
+  .page.home { grid-template-rows: auto; }
+  .home .free, .home .workouts, .home .last, .home .devs { grid-column: span 12; }
+  .home .free { min-height: 260px; }
+  .volume, .ftp-card, .zones, .bests, .ach-records, .ach-specials { grid-column: span 12; }
+  .devices .slot-grid { gap: 12px; }
+  .devices .slot { padding: 16px; }
+  .trend-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  .ride-row.mid { grid-template-columns: 1fr 1fr; height: auto; }
+  .ride-row.mid > .rtile { min-height: 124px; }
+  .ride-row.mid > .trio { grid-column: span 2; order: 3; }
+  .ride-centre .rb-div, .ride-centre .rb-div + .rb-sub { display: none; }
+
+  .wo-list li { padding: 0 16px; gap: 14px; }
+  .wo-list .thumb svg { width: 130px; }
+  .wo-list li:not(:first-child) .badge { display: none; }
+  .wo-actions { gap: 4px; }
+
+  .report-stats { overflow-x: auto; }
+  .h-row { grid-template-columns: 150px minmax(0, 1fr) 80px 80px 80px 80px 20px; gap: 8px; padding: 0 12px; }
+  .ach-level { height: auto; flex-direction: column; }
+  .lvl-pane { width: auto; border-right: 0; border-bottom: 1px solid var(--border); }
+  .ms-row { grid-template-columns: repeat(5, minmax(0, 1fr)); height: auto; padding: 14px 0; }
+  .ms-head { grid-column: 1 / -1; }
+  .bld-head { flex-wrap: wrap; }
+}

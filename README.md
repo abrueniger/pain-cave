@@ -135,7 +135,8 @@ npm run ios        # on a Mac → builds the web parts and opens the Xcode proje
   `git tag v0.2.0 && git push origin v0.2.0` — and the
   [release workflow](.github/workflows/release.yml) publishes the macOS dmg and the Windows zip.
 - **iPad build:** needs Xcode 26. Put your team in `ios/Signing.xcconfig` (git-ignored):
-  `DEVELOPMENT_TEAM = XXXXXXXXXX`. The simulator has no Bluetooth: add the launch argument `-fake`
+  `DEVELOPMENT_TEAM = XXXXXXXXXX`, and with a team other than the author's also your own bundle ID:
+  `PRODUCT_BUNDLE_IDENTIFIER = com.example.paincave`. The simulator has no Bluetooth: add the launch argument `-fake`
   for simulated devices (and `-tick 100` for 10× speed). After changing TypeScript run
   `npm run build:ios` again. For TestFlight: *Product → Archive* in Xcode, then *Distribute App*
   (requires the Apple Developer Program). The version comes from `package.json`.

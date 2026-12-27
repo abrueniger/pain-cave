@@ -1,8 +1,10 @@
 // Version from package.json, written by `npm run build:ios`
 #include? "../out/ios/Version.xcconfig"
-// Your team, not in git: DEVELOPMENT_TEAM = XXXXXXXXXX
-#include? "Signing.xcconfig"
 
 PRODUCT_BUNDLE_IDENTIFIER = ch.brueniger.paincave
 CURRENT_PROJECT_VERSION = 1
 CODE_SIGN_STYLE = Automatic
+
+// Yours, not in git, last so that it wins: DEVELOPMENT_TEAM = XXXXXXXXXX and, if that team
+// doesn't own the bundle ID above, PRODUCT_BUNDLE_IDENTIFIER = your.own.id
+#include? "Signing.xcconfig"

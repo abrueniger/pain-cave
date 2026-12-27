@@ -15,6 +15,8 @@ export interface Native {
   stopClip(): void
   beep(freq: number, ms: number): void
   keepAwake(on: boolean): void
+  /** Opens the share sheet with a file (content as hex), pointing at x/y in the web view. Returns an error message or null. */
+  share(name: string, hex: string, x: number, y: number): string | null
   /** Numbers for the floating overlay (JSON Glance, src/core/glance.ts); null: no ride, no overlay. */
   overlay(json: string | null): void
 }

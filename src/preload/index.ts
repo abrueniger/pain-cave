@@ -17,7 +17,8 @@ const api: Api = {
     finish: invoke('rides:finish'),
     list: invoke('rides:list'),
     get: invoke('rides:get'),
-    delete: invoke('rides:delete')
+    delete: invoke('rides:delete'),
+    exportFit: invoke('rides:exportFit')
   },
   stats: {
     overview: invoke('stats:overview'),

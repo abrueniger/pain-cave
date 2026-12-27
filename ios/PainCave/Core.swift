@@ -19,6 +19,8 @@ final class Core {
 
     /// Delivers an event (JSON) to the UI. Set by the web view controller.
     var sendToUI: ((String) -> Void)?
+    /// Opens the share sheet with a file, pointing at a position in the web view. Set by the web view controller.
+    var share: ((URL, CGPoint) -> Void)?
     var uiVisible = false {
         didSet {
             guard uiVisible, !oldValue else { return }
@@ -91,6 +93,17 @@ final class Core {
         let beep: @convention(block) (Double, Double) -> Void = { [audio] in audio.beep(frequency: $0, milliseconds: $1) }
         let keepAwake: @convention(block) (Bool) -> Void = { UIApplication.shared.isIdleTimerDisabled = $0 }
 
+        let shareFile: @convention(block) (String, String, Double, Double) -> String? = { [unowned self] name, hex, x, y in
+            let file = FileManager.default.temporaryDirectory.appending(path: name)
+            do {
+                try Data(hex: hex).write(to: file)
+                share?(file, CGPoint(x: x, y: y))
+                return nil
+            } catch {
+                return error.localizedDescription
+            }
+        }
+
         let showOverlay: @convention(block) (JSValue) -> Void = { [overlay, audio] json in
             let glance = json.isNull ? nil : try? JSONDecoder().decode(Glance.self, from: Data(json.toString().utf8))
             audio.keepSession = glance != nil
@@ -106,6 +119,7 @@ final class Core {
         set("stopClip", stopClip)
         set("beep", beep)
         set("keepAwake", keepAwake)
+        set("share", shareFile)
         set("overlay", showOverlay)
         context.setObject(native, forKeyedSubscript: "native" as NSString)
     }

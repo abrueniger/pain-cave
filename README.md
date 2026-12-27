@@ -53,6 +53,13 @@ you what's coming next, and a history that shows whether you're getting fitter.
 - iPadOS shows only one such window at a time, so watch the video in its own app, not in picture in picture.
 - Or put PainCave itself in a **Slide Over** window: it shrinks to the same numbers.
 
+**Strava & co.**
+- Every ride has an **Export FIT** button (iPad: **Share FIT**), right after the ride and later in the history: a FIT
+  file with power, heart rate, cadence, speed and distance, marked as indoor cycling.
+- Upload it at [strava.com/upload/select](https://www.strava.com/upload/select). On the iPad pick Strava in the
+  share sheet if it is offered there, otherwise save the file to Files and upload it on the website.
+- There is no automatic sync: Strava's API requires a paid Strava subscription, a file doesn't.
+
 **Workouts**
 - **Builder** with steady, ramp and **interval** blocks, drag & drop (hold ⌥/Alt to copy),
   live profile preview, in **watts or % FTP**.
@@ -151,5 +158,5 @@ npm run ios        # on a Mac → builds the web parts and opens the Xcode proje
 ## Disclaimer
 
 PainCave is an independent project. It is not affiliated with, endorsed by or sponsored by
-Zwift, Inc. or Wahoo Fitness. "Zwift", "Zwift Ride", "Wahoo" and "KICKR" are trademarks of their
+Zwift, Inc., Wahoo Fitness or Strava, Inc. "Zwift", "Zwift Ride", "Wahoo", "KICKR" and "Strava" are trademarks of their
 respective owners and are used only to describe compatibility.

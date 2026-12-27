@@ -24,6 +24,7 @@ final class WebViewController: UIViewController {
         configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "core")
         webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = self
+        webView.uiDelegate = self
         webView.isInspectable = true
         webView.isOpaque = false
         webView.backgroundColor = UIColor(named: "LaunchBackground")
@@ -38,7 +39,17 @@ final class WebViewController: UIViewController {
             view.addSubview(child)
         }
         core.sendToUI = { [weak webView] in webView?.evaluateJavaScript("window.__paincaveEvent?.(\($0))") }
+        core.share = { [weak self] in self?.share($0, at: $1) }
         webView.load(URLRequest(url: Self.start))
+    }
+
+    private func share(_ file: URL, at point: CGPoint) {
+        let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+        // iPadOS shows it as a popover and needs to know where
+        sheet.popoverPresentationController?.sourceView = webView
+        sheet.popoverPresentationController?.sourceRect = CGRect(origin: point, size: CGSize(width: 1, height: 1))
+        sheet.popoverPresentationController?.permittedArrowDirections = .up
+        present(sheet, animated: true)
     }
 
     override func viewDidLayoutSubviews() {
@@ -62,6 +73,15 @@ extension WebViewController: WKNavigationDelegate {
     /// iOS may drop the web view's process in the background. The ride lives in the core; the UI picks it up again.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         webView.load(URLRequest(url: Self.start))
+    }
+}
+
+extension WebViewController: WKUIDelegate {
+    /// Links (target=_blank) open in the browser.
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = action.request.url, url.scheme == "https" { UIApplication.shared.open(url) }
+        return nil
     }
 }
 

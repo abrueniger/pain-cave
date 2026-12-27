@@ -212,7 +212,19 @@ violet accent, Archivo.
 ## Ride history
 
 - List: date, mode, workout name, duration, avg power, avg HR, kJ.
-- Detail: static ride chart + summary (same screen as the post-ride summary). Delete.
+- Detail: static ride chart + summary (same screen as the post-ride summary). Delete, export as FIT.
+
+### FIT export
+
+- `src/core/fit.ts` turns a ride into a FIT activity file: one record per sample (power, heart rate, cadence, speed,
+  distance added up from speed), one lap, one session with sport cycling / sub-sport indoor cycling. No position data.
+- Pauses are left out, because samples only know moving time: elapsed time = moving time.
+- The same ride always gives the same bytes, so a second upload is the same activity for Strava's duplicate check.
+- Works for crashed rides too; disabled for rides without samples. Nothing is stored about exports.
+- Desktop: save dialog (default: Downloads). iPad: the core hands the file to the native share sheet.
+  Afterwards the page links to Strava's upload page.
+- **No Strava API** (decided 2026-12-27): since June 2026 creating an API app requires a paid Strava subscription, and the
+  token exchange always needs a client secret, which can't ship in a public repo or a build. Uploading files needs neither.
 
 ## Data (SQLite via built-in `node:sqlite`, no native module)
 
@@ -258,6 +270,6 @@ Samples store raw values, the 3 s average is display-only.
 
 ## Out of scope for V1
 
-Wi-Fi / Wahoo Direct Connect (DIRCON), TSS/CTL training load, Strava / FIT export,
+Wi-Fi / Wahoo Direct Connect (DIRCON), TSS/CTL training load, automatic Strava sync (see *FIT export*),
 intervals.icu sync,
 code signing, auto-update, settings UI beyond max HR.

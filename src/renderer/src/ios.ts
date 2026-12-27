@@ -59,7 +59,7 @@ function createClient(port: Port) {
       ...group('workouts', ['list', 'get', 'save', 'delete']),
       importZwo: () => importZwoFiles((w) => call('workouts.save', w))
     },
-    rides: group('rides', ['start', 'appendSamples', 'finish', 'list', 'get', 'delete']),
+    rides: group('rides', ['start', 'appendSamples', 'finish', 'list', 'get', 'delete', 'exportFit']),
     stats: group('stats', ['overview', 'prs']),
     achievements: group('achievements', ['overview', 'gains']),
     settings: group('settings', ['get', 'set']),

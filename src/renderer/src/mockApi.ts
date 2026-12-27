@@ -1,4 +1,5 @@
 // In-memory Api for previewing the renderer in a plain browser (no Electron, no DB).
+import { rideToFit } from '../../core/fit'
 import { achievements, gains } from '../../shared/gamification'
 import { LIBRARY } from '../../shared/library'
 import { overview, prs, rideAgg } from '../../shared/stats'
@@ -78,6 +79,16 @@ export const mockApi: Api = {
     get: async id => clone(rides.get(id) ?? null),
     async delete(id) {
       rides.delete(id)
+    },
+    async exportFit(id) {
+      const { ride, samples } = rides.get(id)!
+      const { name, bytes } = rideToFit(ride, samples)
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>]))
+      a.download = name
+      a.click()
+      URL.revokeObjectURL(a.href)
+      return true
     }
   },
   stats: {

@@ -210,15 +210,11 @@ extension Bluetooth: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didModifyServices invalidatedServices: [CBService]) {}
 }
 
-private extension Data {
+extension Data {
     var hex: String { map { String(format: "%02x", $0) }.joined() }
 
     init(hex: String) {
-        self.init()
-        var rest = Substring(hex)
-        while rest.count >= 2 {
-            append(UInt8(rest.prefix(2), radix: 16) ?? 0)
-            rest = rest.dropFirst(2)
-        }
+        let digits = hex.utf8.map { UInt8(Character(UnicodeScalar($0)).hexDigitValue ?? 0) }
+        self.init(stride(from: 0, to: digits.count - 1, by: 2).map { digits[$0] << 4 | digits[$0 + 1] })
     }
 }

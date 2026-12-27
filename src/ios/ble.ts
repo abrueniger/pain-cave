@@ -5,7 +5,7 @@ import type { BleCommand, BleEvent, BleState } from './native'
 export type Found = Extract<BleEvent, { type: 'found' }>
 
 const text = (u: Uuid) => (typeof u === 'number' ? u.toString(16).padStart(4, '0') : u).toUpperCase()
-const toHex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
+export const toHex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
 const fromHex = (s: string) => new DataView(Uint8Array.from(s.match(/../g) ?? [], (x) => parseInt(x, 16)).buffer)
 
 type Settle = { resolve: () => void; reject: (e: Error) => void }

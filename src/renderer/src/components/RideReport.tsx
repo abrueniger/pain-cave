@@ -7,7 +7,7 @@ import { workoutDurationS } from '../../../core/engine'
 import { formatDuration } from '../format'
 import { EarnedStrip } from './Earned'
 import { RideChart } from './RideChart'
-import { IconTrash } from './icons'
+import { IconShare, IconTrash } from './icons'
 import { RampResultCard } from './RampResultCard'
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -51,6 +51,34 @@ export function ConfirmButton({ label, question, confirmLabel, onConfirm }: {
   )
 }
 
+/** Hands the ride over as a FIT file; then says how it gets to Strava. */
+function useFitExport(ride: RideSummary, samples: Sample[]) {
+  const ios = api.platform === 'ios'
+  const [state, setState] = useState<'idle' | 'busy' | 'done' | { error: string }>('idle')
+  const run = async (button: HTMLElement) => {
+    const { left, width, bottom } = button.getBoundingClientRect()
+    setState('busy')
+    try {
+      setState((await api.rides.exportFit(ride.id, { x: left + width / 2, y: bottom })) ? 'done' : 'idle')
+    } catch (e) {
+      setState({ error: e instanceof Error ? e.message : String(e) })
+    }
+  }
+  const link = <a href="https://www.strava.com/upload/select" target="_blank" rel="noreferrer">strava.com</a>
+  return {
+    button: (
+      <button className="lg fit-btn" disabled={!samples.length || state === 'busy'} onClick={(e) => run(e.currentTarget)}>
+        <IconShare />{ios ? 'Share FIT' : 'Export FIT'}
+      </button>
+    ),
+    note: state === 'done'
+      ? <p className="fit-note" role="status">{ios ? <>Strava not in the list? Save the file to Files, then upload it on {link}.</> : <>FIT file saved. Upload it on {link}.</>}</p>
+      : typeof state === 'object'
+        ? <p className="fit-note error-text" role="alert">Could not export the ride: {state.error}</p>
+        : null
+  }
+}
+
 const Stat = ({ label, value, unit }: { label: string; value: number | string | null; unit?: string }) => (
   <div>
     <span className="label">{label}</span>
@@ -74,6 +102,7 @@ export function RideReport({ ride, samples, eyebrow, actions, summary = false }:
   useEffect(() => {
     api.achievements.gains(ride.id).then(setGains, () => setGains(null))
   }, [ride.id])
+  const fit = useFitExport(ride, samples)
   const start = new Date(ride.startedAt)
   const end = ride.endedAt ? new Date(ride.endedAt) : new Date(start.getTime() + ride.durationS * 1000)
   const kind = ride.mode === 'ramp' ? 'ramp test' : !ride.blocks ? 'free ride' : incomplete ? `planned ${formatDuration(workoutDurationS(ride.blocks))}` : 'planned workout'
@@ -90,8 +119,9 @@ export function RideReport({ ride, samples, eyebrow, actions, summary = false }:
             {dayLabel(start)} {start.getFullYear()} · {timeLabel(start)}–{timeLabel(end)} · {kind}
           </div>
         </div>
-        <div className="report-actions">{actions}</div>
+        <div className="report-actions">{fit.button}{actions}</div>
       </header>
+      {fit.note}
       {gains && <EarnedStrip gains={gains} level={summary} />}
       {ride.ramp && <RampResultCard result={ride.ramp} canApply={summary} />}
       <section className="card report-stats">

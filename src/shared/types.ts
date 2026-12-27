@@ -197,6 +197,12 @@ export interface Api {
     list(): Promise<RideSummary[]> // newest first
     get(id: number): Promise<{ ride: RideSummary; samples: Sample[] } | null>
     delete(id: number): Promise<void> // also deletes samples
+    /**
+     * Hands the ride over as a FIT file: save dialog on the desktop, share sheet on the iPad.
+     * Resolves to false when the save dialog was cancelled, true otherwise (the share sheet doesn't wait).
+     * anchor: where the share sheet points to, in page pixels.
+     */
+    exportFit(id: number, anchor: { x: number; y: number }): Promise<boolean>
   }
   stats: {
     overview(): Promise<StatsOverview>

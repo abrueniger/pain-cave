@@ -76,6 +76,7 @@
   .wo-actions { gap: 4px; }
 
   .report-stats { overflow-x: auto; }
+  .report-actions:has(.confirm-inline) .fit-btn { display: none; } /* room for the question */
   .h-row { grid-template-columns: 150px minmax(0, 1fr) 80px 80px 80px 80px 20px; gap: 8px; padding: 0 12px; }
   .ach-level { height: auto; flex-direction: column; }
   .lvl-pane { width: auto; border-right: 0; border-bottom: 1px solid var(--border); }

@@ -2,13 +2,14 @@
 // views in the background, but wakes the app for Bluetooth data. So rides, storage and voice live here.
 import doc from '../../tools/voice/lines.json'
 import { openStore } from '../core/db'
+import { rideToFit } from '../core/fit'
 import { createFakeManager } from '../core/devices/fake'
 import type { DeviceKind } from '../core/devices/types'
 import { createGlance } from '../core/glance'
 import { openRide, type RideApi, type RideSession } from '../core/session'
 import { createVoice, type Caption } from '../core/voice'
 import type { RideMode } from '../shared/types'
-import { createBle } from './ble'
+import { createBle, toHex } from './ble'
 import { createNativeManager } from './devices'
 import type { RideInfo, RideUpdate, UiEvent } from './messages'
 import type { BleCommand, BleEvent, Native } from './native'
@@ -125,7 +126,15 @@ const methods: Record<string, Fn> = {
   'ride.shift': (w) => ride().shift(w),
   'ride.skipWarmup': () => ride().skipWarmup(),
   'ride.rampDone': () => ride().rampDone(),
-  'ride.dispose': closeRide
+  'ride.dispose': closeRide,
+  'rides.exportFit': (id: number, { x, y }: { x: number; y: number }) => {
+    const data = store.rides.get(id)
+    if (!data) throw new Error('Ride not found')
+    const { name, bytes } = rideToFit(data.ride, data.samples)
+    const error = native.share(name, toHex(bytes), x, y)
+    if (error) throw new Error(error)
+    return true
+  }
 }
 for (const [g, fns] of Object.entries(groups)) for (const [name, fn] of Object.entries(fns)) methods[`${g}.${name}`] = fn
 

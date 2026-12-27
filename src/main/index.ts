@@ -1,8 +1,9 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, type OpenDialogOptions } from 'electron'
-import { readFileSync } from 'node:fs'
+import { app, BrowserWindow, dialog, ipcMain, Menu, shell, type OpenDialogOptions } from 'electron'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { openStore } from '../core/db'
+import { rideToFit } from '../core/fit'
 import { parseZwo } from '../shared/zwo'
 import type { BluetoothCandidate, Workout } from '../shared/types'
 
@@ -33,6 +34,20 @@ app.whenReady().then(() => {
     }
     return result
   })
+  ipcMain.handle('rides:exportFit', async (e, id: number) => {
+    const data = db.rides.get(id)
+    if (!data) throw new Error('Ride not found')
+    const { name, bytes } = rideToFit(data.ride, data.samples)
+    const opts = {
+      defaultPath: join(app.getPath('downloads'), name),
+      filters: [{ name: 'FIT activity', extensions: ['fit'] }]
+    }
+    const win = BrowserWindow.fromWebContents(e.sender)
+    const { canceled, filePath } = await (win ? dialog.showSaveDialog(win, opts) : dialog.showSaveDialog(opts))
+    if (canceled || !filePath) return false
+    writeFileSync(filePath, bytes)
+    return true
+  })
 
   const win = new BrowserWindow({
     width: 1440,
@@ -46,6 +61,11 @@ app.whenReady().then(() => {
       ? { trafficLightPosition: { x: 20, y: 24 } }
       : { titleBarOverlay: { color: '#00000000', symbolColor: '#b8b5ac', height: 64 } }),
     webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: false }
+  })
+  // Links (target=_blank) open in the browser, never in an app window
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://')) void shell.openExternal(url)
+    return { action: 'deny' }
   })
   // Windows/Linux: drop the default File/Edit/View menu bar. macOS keeps its system menu (⌘Q, copy/paste).
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
